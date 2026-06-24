@@ -1,0 +1,22 @@
+name: ${COMPOSE_PROJECT_NAME}
+
+services:
+  php:
+    build:
+      context: .
+      dockerfile: docker-configs/Dockerfile
+      args:
+        PHP_VERSION: ${PHP_VERSION}
+        COMPOSER_VERSION: ${COMPOSER_VERSION}
+    container_name: ${COMPOSE_PROJECT_NAME}-php
+    working_dir: /project
+    user: "${HOST_UID}:${HOST_GID}"
+    environment:
+      HOME: /tmp
+      COMPOSER_HOME: /tmp/composer
+    volumes:
+      - type: bind
+        source: ${HOST_PROJECT_PATH}
+        target: /project
+    stdin_open: true
+    tty: true

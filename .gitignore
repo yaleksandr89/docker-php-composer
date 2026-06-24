@@ -1,0 +1,12 @@
+# Local Docker configuration
+.docker.env
+
+# IDEs and operating system
+.idea/
+.vscode/
+.DS_Store
+
+# Runtime files
+*.log
+*.pid
+*.sock
