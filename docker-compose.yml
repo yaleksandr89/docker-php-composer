@@ -8,6 +8,8 @@ services:
       args:
         PHP_VERSION: ${PHP_VERSION}
         COMPOSER_VERSION: ${COMPOSER_VERSION}
+        HOST_UID: ${HOST_UID}
+        HOST_GID: ${HOST_GID}
     container_name: ${COMPOSE_PROJECT_NAME}-php
     working_dir: /project
     user: "${HOST_UID}:${HOST_GID}"
