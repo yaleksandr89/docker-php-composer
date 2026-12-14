@@ -3,7 +3,7 @@
 ARG PHP_VERSION
 ARG COMPOSER_VERSION
 
-FROM composer:${COMPOSER_VERSION} AS composer
+FROM composer/composer:${COMPOSER_VERSION} AS composer
 
 FROM php:${PHP_VERSION}-cli
 
