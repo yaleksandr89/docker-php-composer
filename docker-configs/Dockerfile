@@ -20,6 +20,7 @@ RUN apt-get update \
         ca-certificates \
         git \
         openssh-client \
+        rsync \
         passwd \
         unzip \
         zip \
