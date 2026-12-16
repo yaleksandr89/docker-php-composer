@@ -1,40 +1,25 @@
-# syntax=docker/dockerfile:1
-
-ARG PHP_VERSION
-ARG COMPOSER_VERSION
-
-FROM composer/composer:${COMPOSER_VERSION} AS composer
-
-FROM php:${PHP_VERSION}-cli
-
+# Официальный CLI amd64. Compose передаёт точный манифест выбранной линии.
+ARG BASE=php:8.5.13-cli-trixie@sha256:feab1da432e89e2de60c795400be1f4b00d6bc76f50c79c0692c186fa3cce0b1
+FROM ${BASE}
+ARG LINE
+RUN case "$LINE" in 8.1|8.2|8.3|8.4|8.5) test "$LINE" = "${PHP_VERSION%.*}";; *) echo "Blocked extension matrix for $LINE" >&2; exit 1;; esac
+# Модули собираются заново под ABI этой версии PHP.
+COPY docker-configs/install-extensions.sh /opt/
+RUN bash /opt/install-extensions.sh
+COPY docker-configs/php/ /usr/local/etc/php/conf.d/
+# Инструменты в /opt не скрываются томом домашнего каталога.
+COPY docker-configs/tools/laravel/8.2/ /opt/laravel/
+COPY docker-configs/install-tools.sh /opt/
+ENV TZ=UTC DEBUG_HOST=host.docker.internal DEBUG_PORT=9003 COMPOSER_PROCESS_TIMEOUT=1200
+RUN bash /opt/install-tools.sh
+# Коллизия UID или GID останавливает сборку. Права bind-каталога не меняем.
 ARG HOST_UID
 ARG HOST_GID
-
-ENV DEBIAN_FRONTEND=noninteractive \
-    COMPOSER_HOME=/tmp/composer \
-    COMPOSER_ALLOW_SUPERUSER=0
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        bash \
-        ca-certificates \
-        git \
-        openssh-client \
-        rsync \
-        passwd \
-        unzip \
-        zip \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd --gid "$HOST_GID" project \
-    && useradd --uid "$HOST_UID" --gid "$HOST_GID" --home-dir /tmp --shell /bin/sh project \
-    && install -d -o project -g project -m 0700 /tmp/.ssh
-
-COPY --from=composer /usr/bin/composer /usr/local/bin/composer
-
-RUN COMPOSER_HOME=/opt/deployer COMPOSER_ALLOW_SUPERUSER=1 \
-    composer global require 'deployer/deployer:8.0.5' \
-    && ln -s /opt/deployer/vendor/bin/dep /usr/local/bin/dep
-
+RUN test "$HOST_UID" -gt 0 && test "$HOST_GID" -gt 0 \
+    && groupadd -g "$HOST_GID" project \
+    && useradd -m -u "$HOST_UID" -g project -s /bin/bash project \
+    && install -d -o project -g project -m 700 /home/project/.composer /home/project/.cache/composer
+ENV HOME=/home/project COMPOSER_HOME=/home/project/.composer COMPOSER_CACHE_DIR=/home/project/.cache/composer
+USER project
 WORKDIR /project
-
 CMD ["sleep", "infinity"]

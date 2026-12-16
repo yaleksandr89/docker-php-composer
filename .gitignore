@@ -1,4 +1,5 @@
 # Local Docker configuration
+.env
 .docker.env
 
 # IDEs and operating system
@@ -10,3 +11,6 @@
 *.log
 *.pid
 *.sock
+
+# Локальные подтверждения томов PhpStorm
+/.phpstorm-proof-*
