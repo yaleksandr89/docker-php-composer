@@ -5,11 +5,20 @@ source tests/smoke.sh
 init_suite
 service=php85
 
+snapshot_container() {
+    local identity
+    # Docker не гарантирует порядок записей Mounts; сравниваем сами привязки и сети.
+    docker_local inspect -f '{{.Id}} {{.State.Running}} {{.State.StartedAt}} {{.Config.User}}{{range .Mounts}}{{printf "\nmount %q=%q" .Destination .Source}}{{end}}{{range $name, $network := .NetworkSettings.Networks}}{{printf "\nnetwork %q=%q" $name $network.NetworkID}}{{end}}' "$1" |
+        {
+            IFS= read -r identity && printf '%s\n' "$identity" && LC_ALL=C sort
+        }
+}
+
 snapshot() {
     make --no-print-directory check-env >/dev/null
     local id
     id=$(dc ps -q "$service")
-    docker_local inspect -f '{{.Id}} {{.State.Running}} {{.State.StartedAt}} {{.Config.User}} {{range .Mounts}}{{.Destination}}={{.Source}} {{end}}{{range .NetworkSettings.Networks}}{{.NetworkID}}{{end}}' "$id"
+    snapshot_container "$id"
     docker_local volume inspect -f '{{.Name}} {{.CreatedAt}}' "${project}_home85"
     docker_local image inspect -f '{{.Id}}' "$project-$service"
     run bash -ec 'for dir in /project "$COMPOSER_HOME" "$COMPOSER_CACHE_DIR"; do
@@ -23,7 +32,7 @@ snapshot() {
 check_b() {
     select_copy b
     snapshot b a >"$tmp/current"
-    cmp "$tmp/before" "$tmp/current"
+    diff -u "$tmp/before" "$tmp/current"
     echo "$1 B unchanged"
     cat "$tmp/current"
     select_copy a
@@ -124,7 +133,7 @@ COMPOSE_FILE="$tmp/b/docker-compose.yml" COMPOSE_ENV_FILES="$tmp/b/.env" \
 check_b ambient-overrides
 collide
 snapshot a b >"$tmp/after"
-cmp "$tmp/first" "$tmp/after"
+diff -u "$tmp/first" "$tmp/after"
 check_b running-collision
 make restart
 snapshot a b >"$tmp/restarted"
