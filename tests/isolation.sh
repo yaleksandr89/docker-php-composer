@@ -48,6 +48,48 @@ collide() {
     select_copy a
 }
 
+if [[ ${1-} == switch ]]; then
+    prepare other
+    prepare a
+    second="$tmp/second project"
+    mkdir "$second"
+    timeout 1200 make up PHP=8.5
+    make check-env
+    run bash -ec 'echo A > /project/first; echo retained > "$COMPOSER_CACHE_DIR/switch"'
+    [[ $(cat "$fixture/first") == A ]]
+    identity() {
+        docker_local image inspect -f '{{.Id}} {{index .Config.Labels "local.php.instance"}}' "$project-$service"
+        docker_local volume inspect -f '{{.Name}} {{.CreatedAt}} {{index .Labels "local.php.instance"}}' "${project}_home85"
+    }
+    identity >"$tmp/before"
+    [[ $(grep -Fc "$owner" "$tmp/before") == 2 ]]
+    cat "$tmp/before"
+    sed -i "s|^HOST_PROJECT_PATH=.*|HOST_PROJECT_PATH=$second|" .env
+    make containers
+    for action in php up; do
+        if make "$action" PHP=8.5 >"$tmp/rejection" 2>&1; then exit 1; fi
+        grep -F 'Run make down' "$tmp/rejection"
+    done
+    mv "$fixture" "$fixture.old"
+    make down
+    mv "$fixture.old" "$fixture"
+    [[ -z $(dc ps -aq) ]]
+    identity >"$tmp/current"
+    cmp "$tmp/before" "$tmp/current"
+    collide
+    make up PHP=8.5 2>&1 | tee "$tmp/up"
+    if grep -F 'Recreate (data will be lost)' "$tmp/up"; then exit 1; fi
+    make check-env
+    identity >"$tmp/current"
+    cmp "$tmp/before" "$tmp/current"
+    run bash -ec 'test ! -e /project/first; test "$(cat "$COMPOSER_CACHE_DIR/switch")" = retained; echo B > /project/second'
+    [[ $(cat "$second/second") == B && ! -e "$fixture/second" && $(cat "$fixture/first") == A ]]
+    make down
+    sed -i "s|^HOST_PROJECT_PATH=.*|HOST_PROJECT_PATH=$fixture|" .env
+    echo 'Switch A -> B OK, image, home and cache retained'
+    exit 0
+fi
+
 for copy in a b; do
     prepare "$copy"
     # Значения приложения не должны менять модель набора.

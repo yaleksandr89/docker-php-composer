@@ -8,6 +8,29 @@ for script in scripts/*.sh tests/*.sh docker-configs/*.sh; do
 done
 make help > /dev/null
 grep -Fxq "ARG BASE=$(awk '/BASE: php:8.5/{print $2}' docker-compose.yml)" docker-configs/Dockerfile
+# Диапазоны манифеста не разрешают менять утверждённую версию в lock.
+python3 -I - <<'PYTHON'
+import json
+from pathlib import Path
+
+tool = Path("tools/deployer")
+manifest = json.loads((tool / "composer.json").read_text())
+lock = json.loads((tool / "composer.lock").read_text())
+assert manifest["require"] == {
+    "deployer/deployer": "~8.0.5",
+    "symfony/console": "7.4.*",
+    "symfony/process": "7.4.*",
+    "symfony/yaml": "~7.4.23",
+}
+assert manifest["config"] == {"allow-plugins": False, "platform": {"php": "8.3.37"}}
+assert lock["platform-overrides"] == manifest["config"]["platform"]
+assert lock["minimum-stability"] == "stable" and not lock["stability-flags"]
+assert not lock["packages-dev"] and all(p["type"] == "library" for p in lock["packages"])
+assert [p["version"] for p in lock["packages"] if p["name"] == "deployer/deployer"] == ["v8.0.5"]
+assert [line for line in Path(".dockerignore").read_text().splitlines() if line.startswith("!tools/")] == [
+    "!tools/deployer/composer.json", "!tools/deployer/composer.lock",
+]
+PYTHON
 tmp=$(mktemp -d /tmp/phpkit_static_XXXXXXXXXXXX)
 project=${tmp##*/}
 project=${project,,}
@@ -99,6 +122,7 @@ changes=(
     's/^  php85:/  php86:/'
     's/^  local.php.instance:.*/  local.php.instance: unknown/'
     '/^  home85:$/a\    name: wrong'
+    "/^  home85:$/a\    name: ${project}_phpstorm_helpers_PS-0.0.1"
     '/^  init: true$/a\  ports: ["127.0.0.1:19003:9003"]'
 )
 for change in "${changes[@]}"; do

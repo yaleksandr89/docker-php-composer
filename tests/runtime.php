@@ -59,3 +59,25 @@ foreach ([
     check(ini_get($key) === $value, "$key=" . var_export(ini_get($key), true));
 }
 echo PHP_VERSION, " CLI modules and INI OK\n";
+
+// Даже --version импортирует рецепт из текущего каталога.
+check(chdir('/opt'), 'safe diagnostics directory');
+$tool = '/opt/tools/deployer';
+$dep = '/usr/local/bin/dep';
+exec('command -v dep', $paths, $status);
+if (PHP_VERSION_ID < 80300) {
+    check($status !== 0 && !file_exists($dep) && !is_link($dep)
+        && !file_exists($tool) && !is_link($tool), 'unexpected Deployer');
+    echo "Deployer unavailable (requires PHP 8.3+)\n";
+} else {
+    check($status === 0 && $paths === [$dep] && readlink($dep) === "$tool/vendor/bin/dep"
+        && is_executable($dep), 'Deployer binary');
+    foreach (['/usr', '/usr/local', '/usr/local/bin', '/opt', '/opt/tools', $tool,
+        "$tool/composer.json", "$tool/composer.lock", "$tool/vendor", "$tool/vendor/autoload.php",
+        "$tool/vendor/bin", "$tool/vendor/bin/dep"] as $path) {
+        check(fileowner($path) === 0 && !is_writable($path), $path);
+    }
+    exec('dep --version', $version, $status);
+    check($status === 0 && $version === ['Deployer 8.0.5'], 'Deployer version');
+    echo $version[0], "\n";
+}

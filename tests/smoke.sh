@@ -49,6 +49,7 @@ prepare() {
     cd "$root"
     mkdir "$tmp/$1"
     cp --parents Makefile .dockerignore docker-compose.yml scripts/{toolkit.sh,validate-compose.py} \
+        tools/deployer/composer.{json,lock} \
         docker-configs/{Dockerfile,install-{extensions,tools}.sh,php/99-{development,jit,xdebug}.ini,tools/laravel/8.2/composer.{json,lock}} tests/runtime.php "$tmp/$1"
     select_copy "$1"
     mkdir "$fixture"
@@ -211,6 +212,72 @@ PYTHON
     fi
 }
 
+# Отдельный контейнер без сети и без тома home. Только локальные рецепты фикстуры.
+deployer_smoke() {
+    local image expected
+    expected='Deployer unavailable (requires PHP 8.3+)'
+    if [[ $line != 8.1 && $line != 8.2 ]]; then
+        expected='Deployer 8.0.5'
+    fi
+    cat >"$fixture/deploy.php" <<'PHP'
+<?php
+namespace Deployer;
+file_put_contents('/project/recipe-loaded', PHP_BINARY);
+localhost();
+task('probe', function () {
+    writeln('PHP_LOCAL_OK');
+});
+PHP
+    make doctor PHP="$line" | tee doctor-output
+    make versions PHP="$line" | tee versions-output
+    grep -Fx "$expected" doctor-output
+    grep -Fx "$expected" versions-output
+    [[ ! -e "$fixture/recipe-loaded" ]]
+    if [[ $line == 8.1 || $line == 8.2 ]]; then
+        rm "$fixture/deploy.php"
+        return
+    fi
+    cat >"$fixture/probe.yaml" <<'YAML'
+hosts:
+  fixture:
+    local: true
+tasks:
+  probe:
+    - run_locally: echo YAML_LOCAL_OK > /project/yaml-result
+YAML
+    printf 'tasks: [\n' >"$fixture/invalid.yaml"
+    make check-env
+    image=$(docker_local image inspect --format '{{.Id}}' "$project-$service:latest")
+    docker_local run --rm --pull never --network none --user "$(id -u):$(id -g)" \
+        --label "local.php.instance=$owner" --mount "type=bind,src=$fixture,dst=/project" \
+        -e DO_NOT_TRACK=true -e DO_NOT_SHOW_BANNER=true "$image" bash -euo pipefail -c '
+        tool=/opt/tools/deployer
+        cd "$tool"
+        sha256sum composer.json composer.lock
+        composer --no-plugins --no-scripts check-platform-reqs --no-dev
+        jq -e -s "def graph: [.packages[] | [.name, .version, .source.reference]] | sort; (.[0]|graph) == (.[1]|graph)" \
+            composer.lock vendor/composer/installed.json
+        unsafe=$(find . \( ! -uid 0 -o ! -gid 0 -o -writable \) -print)
+        test -z "$unsafe"
+        test "$(stat -c %u:%g /usr/local/bin/dep)" = 0:0
+        if touch .write-probe 2>/dev/null; then exit 1; fi
+        test ! -e .write-probe
+        dep --help >/dev/null
+        cd /project
+        dep --no-ansi probe | grep -F PHP_LOCAL_OK
+        test "$(cat recipe-loaded)" = /usr/local/bin/php
+        dep --no-ansi -f probe.yaml probe
+        test "$(cat yaml-result)" = YAML_LOCAL_OK
+        test "$(stat -c %u:%g yaml-result)" = "$(id -u):$(id -g)"
+        if dep -f invalid.yaml probe > /tmp/invalid 2>&1; then exit 1; fi
+        grep -F ParseException /tmp/invalid
+    ' | tee dep-output
+    (cd tools/deployer && sha256sum composer.json composer.lock) | while read -r entry; do
+        grep -Fx "$entry" dep-output
+    done
+    rm "$fixture"/{deploy.php,probe.yaml,invalid.yaml,recipe-loaded,yaml-result}
+}
+
 [[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
 init_suite
 prepare smoke
@@ -245,13 +312,12 @@ for line in "$@"; do
     if [[ $line == 8.5 ]]; then
         [[ $(run php -n -r 'echo (int)function_exists("opcache_get_status"), (int)extension_loaded("xdebug");') == 10 ]]
     fi
-    make doctor PHP="$line"
+    deployer_smoke
     make php PHP="$line" 'ARGS=-v $(shell touch injected)' >/dev/null
     [[ ! -e injected && ! -e "$fixture/injected" ]]
     make php PHP="$line" ARGS=-v
     make modules PHP="$line"
     make ini PHP="$line"
-    make versions PHP="$line"
     run bash -euo pipefail -c '
         test "$(id -u):$(id -g)" = "$1"
         getent hosts host.docker.internal
@@ -283,6 +349,9 @@ for line in "$@"; do
     '
     if [[ $line != 8.1 ]]; then
         run composer --no-plugins -d /opt/laravel audit --locked
+        if [[ $line != 8.2 ]]; then
+            run composer --no-plugins --no-scripts -d /opt/tools/deployer audit --locked --abandoned=fail
+        fi
         echo "Audit $line OK"
     fi
     make composer PHP="$line" ARGS='validate --strict'
@@ -295,6 +364,7 @@ for line in "$@"; do
     [[ $(docker_local inspect --format '{{index .Config.Labels "test.rebuild"}}' "$(dc ps -q "$service")") == "$line" ]]
     run bash -ec 'test "$(cat "$COMPOSER_CACHE_DIR/probe")" = "$1" && test "$(cat "$COMPOSER_HOME/probe")" = "$1" && test "$(cat "$1.txt")" = "$1"' _ "$line"
     [[ -z $(find "$fixture" \( ! -uid "$(id -u)" -o ! -gid "$(id -g)" \) -print) ]]
+    make doctor PHP="$line"
     make clean CONFIRM=project
     echo "$line smoke OK"
 done

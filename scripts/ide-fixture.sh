@@ -36,6 +36,7 @@ owner="$project|$kit|$fixture|$(id -u):$(id -g)"
 echo "Cleanup from $root: bash scripts/ide-fixture.sh cleanup $id"
 trap 'echo "Failed at line $LINENO. Inspect $parent and the named resources before retrying." >&2' ERR
 files=(Makefile .dockerignore .env.example docker-compose.yml scripts/{toolkit.sh,validate-compose.py}
+    tools/deployer/composer.{json,lock}
     docker-configs/{Dockerfile,install-{extensions,tools}.sh,php/99-{development,jit,xdebug}.ini,tools/laravel/8.2/composer.{json,lock}} tests/runtime.php)
 config() {
     printf '%s\n' "HOST_PROJECT_PATH=$fixture" "TOOLKIT_PATH=$kit" "HOST_UID=$(id -u)" "HOST_GID=$(id -g)" \

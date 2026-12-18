@@ -11,7 +11,7 @@ COPY docker-configs/php/ /usr/local/etc/php/conf.d/
 COPY docker-configs/tools/laravel/8.2/ /opt/laravel/
 COPY docker-configs/install-tools.sh /opt/
 ENV TZ=UTC DEBUG_HOST=host.docker.internal DEBUG_PORT=9003 COMPOSER_PROCESS_TIMEOUT=1200
-RUN bash /opt/install-tools.sh
+RUN --mount=type=bind,source=tools/deployer,target=/mnt/deployer bash /opt/install-tools.sh
 # Коллизия UID или GID останавливает сборку. Права bind-каталога не меняем.
 ARG HOST_UID
 ARG HOST_GID

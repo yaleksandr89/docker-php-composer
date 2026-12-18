@@ -101,15 +101,34 @@ dc() {
     engine compose --project-directory "$PWD" --profile '*' -f docker-compose.yml --env-file .env -p "$project" "$@"
 }
 model=$(dc config --format json)
-env -i PATH="$PATH" HOME="$HOME" DOCKER_CONFIG="$anonymous" python3 -I scripts/validate-compose.py "$project" "$path" "${cfg[DEBUG_HOST]:-host.docker.internal}" "$port" "$zone" "$action" <<<"$model"
+inventory=$(env -i PATH="$PATH" HOME="$HOME" DOCKER_CONFIG="$anonymous" python3 -I scripts/validate-compose.py "$project" "$path" "${cfg[DEBUG_HOST]:-host.docker.internal}" "$port" "$zone" "$action" <<<"$model")
 case "$action" in
     config) printf '%s\n' "$model"; exit ;;
-    check-env|fresh|fixture-volumes) exit ;;
+    check-env|fresh) exit ;;
+    fixture-volumes) [[ -z $inventory ]] || printf '%s\n' "$inventory"; exit ;;
 esac
 selected=("$service")
 if [[ $DEFAULT_SELECTION == undefined ]]; then selected=(php83 php84 php85); fi
 case "$action" in
-    up-legacy|up) dc up -d --build "${selected[@]}" ;;
+    up-legacy|up)
+        # Не заменяем проверенный образ только из-за смены каталога проекта.
+        if [[ -z $inventory ]]; then
+            dc up -d --build "${selected[@]}"
+            exit
+        fi
+        override=${inventory%%$'\n'*}
+        build=()
+        for candidate in "${selected[@]}"; do
+            if ! grep -Fxq "$candidate" <<<"$inventory"; then
+                build+=("$candidate")
+            fi
+        done
+        if (( ${#build[@]} )); then dc build "${build[@]}"; fi
+        if [[ -n $override ]]; then
+            dc -f - up -d --no-build "${selected[@]}" <<<"$override"
+        else
+            dc up -d --no-build "${selected[@]}"
+        fi ;;
     build) dc build "${selected[@]}" ;;
     rebuild) dc build --no-cache "${selected[@]}" ;;
     down|clean) dc down ;;
@@ -131,7 +150,23 @@ case "$action" in
                 dc exec "$service" "$action" "${args[@]}" ;;
             modules) dc exec "$service" php -m ;;
             ini) dc exec "$service" php --ini ;;
-            versions) dc exec "$service" bash -ec 'php -v; composer --version; case "$PHP_VERSION" in 8.1.*) ;; *) laravel --version ;; esac; symfony version; wp --version' ;;
+            versions)
+                # Deployer ищет рецепт даже при запросе версии.
+                dc exec -w /opt "$service" bash -ec '
+                    php -v
+                    composer --version
+                    case "$PHP_VERSION" in 8.1.*) ;; *) laravel --version ;; esac
+                    symfony version
+                    wp --version
+                    case "$PHP_VERSION" in
+                        8.1.*|8.2.*)
+                            echo "Deployer unavailable (requires PHP 8.3+)" ;;
+                        *)
+                            version=$(dep --version)
+                            echo "$version"
+                            test "$version" = "Deployer 8.0.5" ;;
+                    esac
+                ' ;;
             doctor) dc exec -T "$service" php /dev/stdin "$line" <tests/runtime.php ;;
             *) fail 'Unknown action' ;;
         esac ;;

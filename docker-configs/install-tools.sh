@@ -23,3 +23,29 @@ composer install --no-scripts --no-plugins --no-interaction --no-dev --prefer-di
 composer check-platform-reqs --no-plugins --no-dev
 ln -s /opt/laravel/vendor/bin/laravel /usr/local/bin/laravel
 rm -rf /tmp/installer
+
+# Deployer 8 требует PHP 8.3+. На 8.1 установка завершилась до Laravel.
+case "$LINE" in
+    8.2) exit 0 ;;
+    8.3|8.4|8.5) ;;
+    *) echo "Unsupported Deployer line: $LINE" >&2; exit 1 ;;
+esac
+# Composer пишет только во временный каталог. В образ переносим копию от root.
+build=$(mktemp -d)
+trap 'rm -r -- "$build"' EXIT
+chown nobody "$build"
+install -d -o nobody "$build/deployer"
+install -m 644 /mnt/deployer/composer.{json,lock} "$build/deployer/"
+cd "$build/deployer"
+jq -e '[.packages[] | select(.name == "deployer/deployer").version] == ["v8.0.5"]' composer.lock >/dev/null
+runuser -u nobody -- env HOME="$build" COMPOSER_HOME="$build/home" COMPOSER_CACHE_DIR="$build/cache" \
+    composer install --no-dev --no-interaction --no-plugins --no-scripts --prefer-dist --no-progress
+runuser -u nobody -- env HOME="$build" COMPOSER_HOME="$build/home" COMPOSER_CACHE_DIR="$build/cache" \
+    composer check-platform-reqs --no-dev --no-plugins --no-scripts
+jq -e '[.packages[] | select(.name == "deployer/deployer").version] == ["v8.0.5"]' vendor/composer/installed.json >/dev/null
+install -d /opt/tools
+cp -R "$build/deployer" /opt/tools/
+cd /opt/tools/deployer
+ln -s /opt/tools/deployer/vendor/bin/dep /usr/local/bin/dep
+version=$(runuser -u nobody -- dep --version)
+test "$version" = 'Deployer 8.0.5'

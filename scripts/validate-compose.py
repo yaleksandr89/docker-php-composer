@@ -18,6 +18,12 @@ OWNER = f"{PROJECT}|{ROOT}|{TARGET}|{USER}"
 NETWORK = PROJECT + "_default"
 SERVICES = {f"php8{i}": f"8.{i}" for i in range(1, 6)}
 PREFIX = "com.docker.compose."
+# validate() допускает только home-тома и bind проекта. down и clean идут без -v.
+RUNTIME_ACTIONS = {
+    "check-env", "config", "build", "rebuild", "up", "up-legacy", "down", "clean",
+    "restart", "logs", "shell", "php", "composer", "modules", "ini", "versions",
+    "doctor", "ps", "images", "containers", "resources",
+}
 
 
 def require(ok, item):
@@ -71,26 +77,41 @@ def inspect(kind, name, fields):
     keys = [f'(index {prefix}.Labels "{key}")' for key in (LABEL, PREFIX + "project")]
     template = "\t".join("{{json " + key + "}}" for key in keys + fields)
     values = [json.loads(v) for v in docker(kind, "inspect", "-f", template, name).split("\t")]
-    require(values[:2] == [OWNER, PROJECT], f"{kind} {name} (instance mismatch)")
-    return values[2:]
+    # Старый каталог мог исчезнуть. Проверяем формат пути без доступа к нему.
+    parts = (values[0] or "").split("|")
+    error = f"{kind} {name} (instance mismatch)"
+    require(len(parts) == 4 and values[1] == PROJECT, error)
+    project, root, target, user = parts
+    require((project, root, user) == (PROJECT, ROOT, USER)
+            and re.fullmatch(r"(/(?!\.)[\w.+@ -]+){3,}", target)
+            and not target.endswith(" ") and "__SET_" not in target
+            and not target.startswith(("/root/", "/etc/", "/proc/", "/sys/", "/dev/", "/run/", "/usr/", "/var/lib/")),
+            error)
+    return target, *values[2:]
 
 
-def helper_metadata(name, key, error):
+def helper_metadata(name, key):
     volume = json.loads(docker("volume", "inspect", "-f", "{{json .}}", name))
     labels = volume["Labels"] or {}
     require(volume["Name"] == name and volume["Scope"] == "local"
             and volume["Driver"] == "local" and not volume["Options"] and LABEL not in labels
-            and labels.get(PREFIX + "volume") == key and labels.get(PREFIX + "project") == PROJECT
-            and not docker("ps", "-aq", "--filter", "volume=" + name), error)
+            and labels.get(PREFIX + "volume") == key and labels.get(PREFIX + "project") == PROJECT,
+            f"volume {name} (conflicting IDE helper metadata or labels)")
+    require(not docker("ps", "-aq", "--filter", "volume=" + name),
+            f"volume {name} (IDE helper has a running or stopped consumer)")
     return volume
 
 
 def verify_helper(name, pending):
     key = name.removeprefix(PROJECT + "_")
-    error = f"volume {name} (unproven IDE helper)"
-    require(re.fullmatch(r"phpstorm_helpers_PS-\d+\.\d+\.\d+", key), error)
+    require(re.fullmatch(r"phpstorm_helpers_PS-[0-9]+\.[0-9]+\.[0-9]+", key),
+            f"volume {name} (invalid IDE helper name)")
+    volume = helper_metadata(name, key)
+    if ACTION in RUNTIME_ACTIONS:
+        # Исключение из управляемых ресурсов не подтверждает право на удаление.
+        return
+    error = f"volume {name} (unproven IDE helper for cleanup)"
     require(os.path.commonpath([ROOT, TARGET]) != TARGET and os.stat(ROOT).st_uid == os.getuid(), error)
-    volume = helper_metadata(name, key, error)
     # Docker показывает время создания с точностью до секунды. До её окончания
     # возможна неразличимая замена. Проверяем историю после этой границы.
     created = datetime.fromisoformat(volume["CreatedAt"].replace("Z", "+00:00"))
@@ -106,13 +127,15 @@ def verify_helper(name, pending):
             info = os.fstat(fd)
             require(info.st_uid == os.getuid() and info.st_nlink == 1
                     and info.st_mode == stat.S_IFREG | 0o600
-                    and saved.read(len(proof) + 1) == proof and time.time() >= created.timestamp() + 1, error)
+                    and saved.read(len(proof) + 1) == proof and time.time() >= created.timestamp() + 1,
+                    f"volume {name} (invalid or stale IDE helper receipt)")
         return
     time.sleep(max(0, created.timestamp() + 1 - time.time()))
     events = ["events", "--since", volume["CreatedAt"], "--until", str(int(time.time()) + 1)]
     history = docker(*events, "--filter", "type=volume", "--filter", "volume=" + name,
                      "--format", '{{.Action}} {{index .Actor.Attributes "container"}} {{index .Actor.Attributes "destination"}}')
-    require(history.startswith("create ") and history.count("create ") == 1 and "destroy" not in history, error)
+    require(history.startswith("create ") and history.count("create ") == 1 and "destroy" not in history,
+            f"volume {name} (missing or ambiguous IDE helper creation history)")
     proven = False
     for row in history.splitlines():
         if not row.startswith("mount "):
@@ -131,7 +154,7 @@ def verify_helper(name, pending):
             require(role in SERVICES and attrs.get(LABEL) == OWNER, error)
             proven = True
     require(proven and time.time() >= created.timestamp() + 1
-            and helper_metadata(name, key, error) == volume, error)
+            and helper_metadata(name, key) == volume, error)
     pending[path] = proof
 
 
@@ -152,7 +175,7 @@ def resources():
         existing = inventory(kind, fmt, *options)
         if kind == "volume":
             for name in sorted(v for v in existing if v.startswith(PROJECT + "_phpstorm_helpers_")):
-                require(ACTION != "fresh", f"volume {name}")
+                require(ACTION != "fresh", f"volume {name} (already exists)")
                 verify_helper(name, pending)
                 owned.discard(name)
                 if ACTION == "fixture-volumes":
@@ -169,15 +192,21 @@ def resources():
     if ACTION == "fixture-volumes":
         users = inventory("container", "{{.Names}}", "-a", "--filter", "volume=" + TARGET)
         require(users <= present["container"], "foreign project mount")
+    reuse = []
+    volume_labels = {}
     for name in present["image"]:
-        user, platform, role = inspect("image", name, [".Config.User", ".Architecture", '(index .Config.Labels "com.docker.compose.service")'])
+        recorded, user, platform, role = inspect("image", name, [".Config.User", ".Architecture", '(index .Config.Labels "com.docker.compose.service")'])
         require(user == "project" and platform == "amd64" and role == images[name], name)
+        if recorded != TARGET:
+            reuse.append(role)
         if ACTION == "fixture-volumes":
             users = inventory("container", "{{.Names}}", "-a", "--filter", "ancestor=" + name)
             require(users <= {PROJECT + "-" + role + "-1"}, f"image {name} (foreign consumer)")
     for name in present["volume"]:
-        driver, opts, key = inspect("volume", name, [".Driver", ".Options", '(index .Labels "com.docker.compose.volume")'])
+        recorded, driver, opts, key = inspect("volume", name, [".Driver", ".Options", '(index .Labels "com.docker.compose.volume")'])
         require(driver == "local" and not opts and name == f"{PROJECT}_{key}", f"volume {name}")
+        if recorded != TARGET:
+            volume_labels[key] = {"labels": {LABEL: f"{PROJECT}|{ROOT}|{recorded}|{USER}"}}
         # Даже корректно помеченный том нельзя делить с чужим контейнером.
         users = inventory("container", "{{.Names}}", "-a", "--filter", "volume=" + name)
         require(users <= {PROJECT + "-php" + name[-2:] + "-1"}, f"volume {name} (foreign consumer)")
@@ -185,7 +214,7 @@ def resources():
             print(name)
     members = set()
     if present["network"]:
-        driver, opts, attached, key = inspect("network", NETWORK, [
+        _, driver, opts, attached, key = inspect("network", NETWORK, [
             ".Driver", ".Options", ".Containers", '(index .Labels "com.docker.compose.network")'])
         require(driver == "bridge" and not opts and key == "default", NETWORK)
         members = set(attached or {})
@@ -197,7 +226,7 @@ def resources():
                   ".HostConfig.PidMode", ".HostConfig.CapAdd", ".HostConfig.PortBindings",
                   ".HostConfig.PublishAllPorts", ".HostConfig.Devices", ".HostConfig.VolumesFrom",
                   ".HostConfig.DeviceRequests", ".HostConfig.GroupAdd"]
-        role, cid, user, cwd, image, mounts, nets, running, network, *unsafe = inspect("container", name, fields)
+        recorded, role, cid, user, cwd, image, mounts, nets, running, network, *unsafe = inspect("container", name, fields)
         require(role == service and user == USER and cwd == "/project" and not any(unsafe), name)
         require(image.removesuffix(":latest") == PROJECT + "-" + service and network == NETWORK, name)
         require(set(nets or {}) <= {NETWORK} and (not running or (cid in members and NETWORK in nets)), name)
@@ -205,8 +234,18 @@ def resources():
         home = PROJECT + "_home" + service[-2:]
         require(home in present["volume"] and len(mounts) == 2 and {
             (m["Type"], m.get("Name", m["Source"]), m["Destination"], m["RW"]) for m in mounts
-        } == {("bind", TARGET, "/project", True), ("volume", home, "/home/project", True)}, name)
+        } == {("bind", recorded, "/project", True), ("volume", home, "/home/project", True)}, name)
+        if recorded != TARGET and ACTION not in {
+            "down", "clean", "check-env", "config", "ps", "images", "containers", "resources",
+            "logs", "build", "rebuild",
+        }:
+            sys.exit(f"{name}: HOST_PROJECT_PATH changed. Run make down, then make up.")
     require(not members, "foreign network members")
+    if ACTION in ("up", "up-legacy"):
+        # Compose сравнивает хеш тома с учётом меток и иначе предлагает его пересоздать.
+        print(json.dumps({"volumes": volume_labels}) if volume_labels else "")
+        for service in reuse:
+            print(service)
     # Под блокировкой экземпляра публикуем только полностью проверенные записи.
     # link не заменяет файл или ссылку, появившиеся за время проверки.
     for path, proof in pending.items():

@@ -108,7 +108,19 @@ SH
 ln -s "$(command -v docker)" "$tmp/empty-history/engine"
 chmod 700 "$tmp/empty-history/docker"
 hidden="$tmp/empty-history:$PATH"
-deny "volume $volume" env PATH="$hidden" make down
+candidates() {
+    DEFAULT_SELECTION=undefined bash scripts/toolkit.sh fixture-volumes >"$tmp/candidates"
+}
+metadata=$(docker_local volume inspect "$volume")
+[[ ! -e $proof && ! -L $proof ]]
+PATH="$hidden" deny "volume $volume" candidates
+[[ ! -s $tmp/candidates ]]
+PATH="$hidden" make check-env ps versions doctor
+PATH="$hidden" make down
+[[ -z $(dc ps -aq) && $(docker_local volume inspect "$volume") == "$metadata" ]]
+PATH="$hidden" make up PHP=8.5
+cid=$(dc ps -q php85)
+[[ -n $cid && $(docker_local volume inspect "$volume") == "$metadata" ]]
 [[ ! -e $proof && $(dc ps -q php85) == "$cid" ]]
 docker_local run --rm --pull never --network none --user "$(id -u):$(id -g)" \
     --label "local.php.instance=$owner" --label "com.docker.compose.project=$project" \
@@ -116,10 +128,13 @@ docker_local run --rm --pull never --network none --user "$(id -u):$(id -g)" \
     --label "com.docker.compose.project.config_files=$kit/docker-compose.yml,/tmp/docker_compose/docker-compose.override.test.yml" \
     --mount "type=volume,source=$volume,target=/opt/.phpstorm_helpers" "$project-php85" true
 make check-env
+[[ ! -e $proof && ! -L $proof ]]
+candidates
+grep -Fx "$volume" "$tmp/candidates"
 [[ $(stat -c %u:%a "$proof") == "$(id -u):600" ]]
 mv "$proof" "$tmp/saved"
 ln -s "$tmp/saved" "$proof"
-deny 'Cannot prove' make down
+deny 'Cannot prove' candidates
 unlink "$proof"
 mv "$tmp/saved" "$proof"
 consumer=$(docker_local create --network none --label "com.docker.compose.project=consumer_$token" --label "local.test=$token" --user "$(id -u):$(id -g)" \
@@ -128,12 +143,14 @@ deny "volume $volume" make down
 deny "volume $volume" bash "$root/scripts/ide-fixture.sh" cleanup "$id"
 [[ $(dc ps -q php85) == "$cid" ]]
 remove_consumer
+PATH="$hidden" candidates
+grep -Fx "$volume" "$tmp/candidates"
 PATH="$hidden" make check-env
 PATH="$hidden" make down
 [[ -z $(dc ps -aq) ]]
 remove_volume
 create_helper
-deny "volume $volume" make down
+deny "volume $volume" candidates
 deny "volume $volume" bash "$root/scripts/ide-fixture.sh" cleanup "$id"
 [[ -d $kit && -f $proof ]]
 remove_volume

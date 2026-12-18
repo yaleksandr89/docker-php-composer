@@ -8,3 +8,5 @@
 !docker-configs/php/99-xdebug.ini
 !docker-configs/tools/laravel/8.2/composer.json
 !docker-configs/tools/laravel/8.2/composer.lock
+!tools/deployer/composer.json
+!tools/deployer/composer.lock
