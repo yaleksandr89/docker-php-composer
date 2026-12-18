@@ -14,3 +14,8 @@
 
 # Локальные подтверждения томов PhpStorm
 /.phpstorm-proof-*
+# Локальные учётные данные Composer
+auth.json
+
+# Кеш Python
+__pycache__/

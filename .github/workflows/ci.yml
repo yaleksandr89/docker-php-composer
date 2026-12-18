@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - master
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  quality:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Show Docker versions
+        run: |
+          docker --version
+          docker compose version
+          test "$(docker context inspect default --format '{{.Endpoints.docker.Host}}')" = unix:///var/run/docker.sock
+      - name: Install Zsh if missing
+        run: |
+          if ! command -v zsh >/dev/null; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends zsh
+          fi
+      - name: Validate scripts, configuration and negative cases
+        run: bash tests/static.sh
+
+  modern:
+    name: Modern PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5']
+    env:
+      HOST_CALLBACK: 'yes'
+      DELETE_TEST_VOLUMES: 'yes'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and verify CLI, tools, ownership, cache and DBGp
+        run: bash tests/smoke.sh "${{ matrix.php }}"
+
+  legacy:
+    name: Explicit opt-in PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.1']
+    env:
+      HOST_CALLBACK: 'yes'
+      DELETE_TEST_VOLUMES: 'yes'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the selected transitional or EOL line
+        run: bash tests/smoke.sh "${{ matrix.php }}"
+
+  integration:
+    name: Instance isolation and IDE integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      HOST_CALLBACK: 'yes'
+      DELETE_TEST_VOLUMES: 'yes'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify concurrent instances and collision refusal
+        run: bash tests/isolation.sh
+      - name: Verify sequential project switching
+        run: bash tests/isolation.sh switch
+      - name: Verify IDE configuration discovery and helper ownership
+        run: bash tests/ide-integration.sh
+
+  modern-default:
+    name: Default modern startup
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DELETE_TEST_VOLUMES: 'yes'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start all three modern services in the existing disposable harness
+        run: |
+          source tests/smoke.sh
+          init_suite
+          prepare all
+          timeout 2400 make up
+          test "$(dc ps --services --status running | sort)" = $'php83\nphp84\nphp85'
+          make doctor
+          make down
+          test -z "$(dc ps -aq)"

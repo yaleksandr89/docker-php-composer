@@ -1,37 +1,92 @@
-# PHP Composer
+# Docker PHP Composer
 
-Локальные CLI-интерпретаторы PHP с Composer и Xdebug. Исходники остаются на хосте и доступны в контейнерах по пути `/project`. Команда `make up` собирает и запускает PHP 8.3, 8.4 и 8.5. Для команд без селектора используется 8.5.
+[![Source Code](https://img.shields.io/badge/source-yaleksandr89%2Fdocker--php--composer-blue.svg?style=flat-square)](https://github.com/yaleksandr89/docker-php-composer)
+[![PHP](https://img.shields.io/badge/PHP-8.3%20%7C%208.4%20%7C%208.5-777BB4.svg?style=flat-square&logo=php&logoColor=white)](https://www.php.net/)
+[![Composer](https://img.shields.io/badge/Composer-2.11.4-885630.svg?style=flat-square&logo=composer&logoColor=white)](https://getcomposer.org/)
+[![Xdebug](https://img.shields.io/badge/Xdebug-3.5.3-6E85B7.svg?style=flat-square)](https://xdebug.org/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED.svg?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
+[![CI](https://github.com/yaleksandr89/docker-php-composer/actions/workflows/ci.yml/badge.svg)](https://github.com/yaleksandr89/docker-php-composer/actions/workflows/ci.yml)
+[![Software License](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](LICENSE.md)
 
-Нужны Ubuntu 26.04 на amd64, локальный Docker Engine с плагином Compose, GNU Make, Bash, Git, Python 3 и стандартные утилиты Ubuntu. Набор не устанавливает пакеты на хост. Поддерживается контекст Docker `default` с сокетом `unix:///var/run/docker.sock`.
+![Docker PHP Composer — контейнерные CLI-интерпретаторы PHP для локальной разработки](docs/assets/docker-php-composer-readme-cover.png)
 
-## Первый запуск
+## Выберите язык
 
-Если остался старый `.docker.env`, сначала выполните [миграцию](docs/langs/ru/reference/runtime.md#миграция). Для новой копии в каталоге набора выполните
+| Русский | English | Español | 中文 | Français | Deutsch |
+| --- | --- | --- | --- | --- | --- |
+| **Выбран** | [English](docs/langs/en/README.md) | [Español](docs/langs/es/README.md) | [中文](docs/langs/zh/README.md) | [Français](docs/langs/fr/README.md) | [Deutsch](docs/langs/de/README.md) |
+
+Локальный Docker Compose toolkit для PHP-разработки: независимые CLI-интерпретаторы, Composer, Xdebug и глобальные инструменты в контейнерах. Исходники остаются на хосте по пути, который подключается в контейнер как `/project`. В PhpStorm можно выбрать нужный Compose interpreter.
+
+Это локальная CLI-среда для доверенных проектов, не sandbox и не production stack. Код и Composer scripts/plugins могут изменять подключённые файлы хоста.
+
+## Возможности
+
+- Одновременный запуск PHP 8.3–8.5 или выбор одной линии; PHP 8.2 и 8.1 только по явной команде.
+- Composer, расширения и CLI-инструменты, отдельные домашние каталоги и кеши для каждой линии.
+- Xdebug по триггеру, подключение PhpStorm к уже работающему контейнеру.
+- Deployer 8.0.5 в современных линиях, без подключения SSH-ключей по умолчанию.
+- Последовательная смена доверенного проекта и параллельная работа независимых экземпляров.
+
+## Архитектура
+
+```mermaid
+flowchart TD
+    I["PhpStorm / терминал"] --> C["Docker Compose: PHP CLI"]
+    P["Доверенный проект на хосте"] <-->|/project| C
+    C --> A["php83"]
+    C --> B["php84"]
+    C --> D["php85"]
+    A --- V1[("Отдельные home/cache 8.3")]
+    B --- V2[("Отдельные home/cache 8.4")]
+    D --- V3[("Отдельные home/cache 8.5")]
+```
+
+## Требования
+
+Проверенная среда — Ubuntu 26.04, linux/amd64, локальный Docker Engine с Compose (интерфейс v2), GNU Make, Bash, Git, Python 3 и стандартные утилиты Ubuntu (включая flock). Для статических тестов нужен Zsh. PHP и Composer на хосте не требуются. Другие ОС и архитектуры не проверены.
+
+## Быстрый старт
 
 ```bash
+git clone https://github.com/yaleksandr89/docker-php-composer.git
+cd docker-php-composer
 make init
 ```
 
-Команда заполняет `TOOLKIT_PATH`, `HOST_UID`, `HOST_GID` и `COMPOSE_PROJECT_NAME`. Для PhpStorm выберите уникальное имя каталога набора, например `php-composer-demo`. Сохраните вычисленное имя в `.env`. Вводить его в IDE не требуется. В `HOST_PROJECT_PATH` укажите существующий абсолютный путь к отдельному доверенному проекту. Повторный `make init` сохраняет файл. Не подключайте `.env` как сценарий оболочки.
+Откройте созданный `.env` рядом с Compose и укажите в `HOST_PROJECT_PATH` существующий абсолютный путь к отдельному доверенному проекту. Не подключайте .env через source. Перед запуском проверьте свободное имя экземпляра и конфигурацию.
 
 ```bash
+make check-env
 make up
+make ps
+make versions
 ```
 
-В PhpStorm выберите соседний с `.env` файл `docker-compose.yml`, службу `php85`, исполняемый файл `php` и **Connect to existing container (exec)**. Оставьте **Environment variables** пустым и проверьте сопоставление корня проекта с `/project`. Для проверки Run и Debug используйте фикстуру ниже. После работы выполните `make down`. Кеши сохранятся.
+make up запускает все три современные службы. Команды для одной службы без селектора используют PHP 8.5; после работы make down сохраняет тома и кеши.
 
-Чтобы запустить только PHP 8.4, используйте `make up PHP=8.4`. Если проект требует `ext-igbinary`, выбирайте 8.3 или 8.4. В 8.5 эта интеграция отключена. Для 8.2 и 8.1 требуется явный запуск через `up-legacy`. PHP 8.1 больше не получает исправлений безопасности.
+PHP 8.5 не поддерживает igbinary и его интеграции с Redis/memcached. Для ext-igbinary выберите 8.3 или 8.4. PHP 8.2 — переходная линия (security support до 31.12.2026), PHP 8.1 — EOL. Старые линии запускаются явно и не являются безопасными для недоверенного кода.
 
-В PHP 8.3–8.5 доступен Deployer 8.0.5. Проверьте версию через `make versions`. Для запуска откройте `make shell PHP=8.5` и используйте `dep` только в доверенном проекте. Даже запрос версии из каталога проекта может выполнить код рецепта. В PHP 8.1 и 8.2 Deployer отсутствует.
+```bash
+make down
+```
 
-Чтобы переключиться на другой доверенный проект, измените только `HOST_PROJECT_PATH` в `.env` и выполните `make down && make up PHP=8.5`. До запуска команд из IDE проверьте сопоставление нового корня с `/project`. Проекты последовательно используют общий домашний каталог и кеш каждой линии PHP. При смене пути сохраняется имеющийся образ. Для обновления образа используйте `make build PHP=8.5` перед запуском.
+## Документация
 
-Для параллельной работы используйте отдельную копию набора с другим именем каталога и другой каталог проекта. Не передавайте контейнерам секреты. Код проекта, скрипты и плагины Composer могут изменять файлы хоста.
+- [Начало работы](docs/langs/ru/guides/getting-started.md)
+- [Эксплуатация и Make-команды](docs/langs/ru/guides/operations.md)
+- [Диагностика](docs/langs/ru/guides/troubleshooting.md)
+- [Матрица, конфигурация и PhpStorm](docs/langs/ru/reference/runtime.md)
+- [Участие в разработке](.github/CONTRIBUTING.md)
 
-[Версии, миграция, команды, PhpStorm и тесты](docs/langs/ru/reference/runtime.md) · `make help`
+## Обратная связь
 
-## Проверка PhpStorm
+- Воспроизводимые ошибки — [GitHub Issues](https://github.com/yaleksandr89/docker-php-composer/issues).
+- Вопросы и идеи — [GitHub Discussions](https://github.com/yaleksandr89/docker-php-composer/discussions).
+- Уязвимости — [Политика безопасности](.github/SECURITY.md).
 
-Из корня набора в Bash или Zsh выполните `bash scripts/ide-fixture.sh prepare`. Скрипт запускает отдельную php85. Откройте в IDE выведенный каталог Project, выберите файл Compose и подключение к существующему контейнеру по [инструкции](docs/langs/ru/reference/runtime.md#ручная-проверка-phpstorm). В PhpStorm 2026.3.1 на php85 проверены автоматический выбор имени, Run и остановка в Debug. Для входящего сеанса из терминала отдельно настройте [PHP → Servers](docs/langs/ru/reference/runtime.md#отладка-из-терминала).
+---
 
-После проверки закройте проект и выполните из исходного каталога выведенную команду `bash scripts/ide-fixture.sh cleanup ID` с точным ID из вывода. Она удаляет временные данные, включая тома этой фикстуры. При неизвестном ресурсе сохраните каталог и сообщение об ошибке.
+<p align="center">
+  Если проект оказался полезен, поставьте звезду на GitHub — так его будет проще найти другим разработчикам. 🤘
+</p>
