@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Usage questions / Вопросы использования
+    url: https://github.com/yaleksandr89/php-project-skeleton/discussions
+    about: Discuss usage and ideas / Обсудите использование и идеи.
+  - name: Security reporting / Безопасность
+    url: https://github.com/yaleksandr89/php-project-skeleton/security/policy
+    about: Read the private reporting policy / Прочитайте правила приватного сообщения.
+  - name: Contributing / Участие
+    url: https://github.com/yaleksandr89/php-project-skeleton/blob/master/.github/CONTRIBUTING.md
+    about: Read contribution instructions / Прочитайте правила участия.

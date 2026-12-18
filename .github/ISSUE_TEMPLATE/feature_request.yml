@@ -1,0 +1,40 @@
+name: Feature request / Предложение
+description: Propose a concrete improvement / Предложите конкретное улучшение.
+title: "feat: "
+body:
+  - type: markdown
+    attributes:
+      value: "For vulnerabilities see [Security](https://github.com/yaleksandr89/php-project-skeleton/security/policy). / Об уязвимостях сообщайте приватно."
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and use case / Проблема и сценарий
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Expected behavior / Предлагаемое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives / Альтернативы
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope, compatibility and security / Область, совместимость и безопасность
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Before submitting / Перед отправкой
+      options:
+        - label: I checked existing issues and current code or release. / Проверены существующие задачи и актуальный код или релиз.
+          required: true
+        - label: No secrets or private data. / Нет секретов и приватных данных.
+          required: true

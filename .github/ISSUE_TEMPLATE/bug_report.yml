@@ -1,0 +1,46 @@
+name: Bug report / Ошибка
+description: Report reproducible incorrect behavior / Сообщите о воспроизводимой ошибке.
+title: "bug: "
+body:
+  - type: markdown
+    attributes:
+      value: "For vulnerabilities see [Security](https://github.com/yaleksandr89/php-project-skeleton/security/policy). / Об уязвимостях сообщайте приватно."
+  - type: input
+    id: summary
+    attributes:
+      label: Summary / Краткое описание
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Version or commit SHA, PHP, OS / Версия или SHA, PHP, ОС
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce / Шаги воспроизведения
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior / Ожидаемое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and sanitized logs / Фактическое поведение и обезличенные логи
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Before submitting / Перед отправкой
+      options:
+        - label: I checked existing issues and current code or release. / Проверены существующие задачи и актуальный код или релиз.
+          required: true
+        - label: No secrets or private data. / Нет секретов и приватных данных.
+          required: true

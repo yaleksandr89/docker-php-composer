@@ -1,0 +1,11 @@
+/vendor/
+/composer.phar
+/auth.json
+/.build/
+/.idea/
+*.iml
+/.env
+/.env.local
+.DS_Store
+Thumbs.db
+*~

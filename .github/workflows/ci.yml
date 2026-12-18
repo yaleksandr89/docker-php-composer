@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.os }} / PHP ${{ matrix.php }} / Fresh dependencies
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        php: ['8.3', '8.4', '8.5', '8.6']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          extensions: dom, mbstring, xml, xmlwriter, tokenizer, ctype, filter, iconv
+          coverage: none
+      - name: Verify PHP series
+        run: >-
+          php -r "exit(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION === '${{ matrix.php }}' && !str_contains(PHP_VERSION, '-dev') && !preg_match('/(?:alpha|beta|RC)/i', PHP_VERSION) ? 0 : 1);"
+      - run: composer update --prefer-dist --no-interaction --no-progress
+      - run: composer validate --strict
+      # Recheck official PHP-CS-Fixer support before moving the full gate to PHP 8.6.
+      - if: matrix.os == 'ubuntu-latest' && matrix.php == '8.5'
+        run: composer check
+      - if: matrix.os != 'ubuntu-latest' || matrix.php != '8.5'
+        run: composer test
+  locked:
+    name: Linux / PHP 8.5 / Locked dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          extensions: dom, mbstring, xml, xmlwriter, tokenizer, ctype, filter, iconv
+          coverage: none
+      - name: Require a committed lockfile
+        run: >-
+          php -r "exit(is_file('composer.lock') ? 0 : 1);"
+      - run: composer validate --strict
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: composer check
+
+  runtime:
+    name: Linux / PHP 8.3 / Runtime install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+      - name: Install project without development dependencies
+        run: composer install --no-dev --prefer-dist --no-interaction --no-progress --no-scripts
+      - name: Verify runtime autoloading and isolation
+        shell: bash
+        run: |
+          php -r 'require "vendor/autoload.php"; $example = new Yaleksandr\PhpProjectSkeleton\Example(); if ($example->repeat("ab", 3) !== "ababab" || class_exists("PHPUnit\Framework\TestCase")) { exit(1); } try { $example->repeat("ab", -1); } catch (InvalidArgumentException) { exit(0); } exit(1);'
+
+  # skeleton-only:start
+  template:
+    name: ${{ matrix.os }} / PHP 8.5 / Template initialization
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          extensions: dom, mbstring, xml, xmlwriter, tokenizer, ctype, filter, iconv
+          coverage: none
+      - run: php tools/test-initializer.php --keep-ci-fixture
+      - name: Resolve initialized project dependencies
+        working-directory: .build/initializer-smoke
+        run: composer update --prefer-dist --no-interaction --no-progress
+      - name: Check initialized project
+        working-directory: .build/initializer-smoke
+        run: composer check
+  # skeleton-only:end
