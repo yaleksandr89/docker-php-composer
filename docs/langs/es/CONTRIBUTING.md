@@ -1,30 +1,26 @@
 # Contribuir
 
-## Elija un idioma
+## Elige un idioma
 
 | Русский | English | Español | 中文 | Français | Deutsch |
 | --- | --- | --- | --- | --- | --- |
-| [Русский](https://github.com/yaleksandr89/php-project-skeleton/blob/master/.github/CONTRIBUTING.md) | [English](https://github.com/yaleksandr89/php-project-skeleton/blob/master/docs/langs/en/CONTRIBUTING.md) | **Español** | [中文](https://github.com/yaleksandr89/php-project-skeleton/blob/master/docs/langs/zh/CONTRIBUTING.md) | [Français](https://github.com/yaleksandr89/php-project-skeleton/blob/master/docs/langs/fr/CONTRIBUTING.md) | [Deutsch](https://github.com/yaleksandr89/php-project-skeleton/blob/master/docs/langs/de/CONTRIBUTING.md) |
+| [Русский](https://github.com/yaleksandr89/docker-php-composer/blob/master/.github/CONTRIBUTING.md) | [English](https://github.com/yaleksandr89/docker-php-composer/blob/master/docs/langs/en/CONTRIBUTING.md) | **Seleccionado** | [中文](https://github.com/yaleksandr89/docker-php-composer/blob/master/docs/langs/zh/CONTRIBUTING.md) | [Français](https://github.com/yaleksandr89/docker-php-composer/blob/master/docs/langs/fr/CONTRIBUTING.md) | [Deutsch](https://github.com/yaleksandr89/docker-php-composer/blob/master/docs/langs/de/CONTRIBUTING.md) |
 
-Informe de errores en [Issues](https://github.com/yaleksandr89/php-project-skeleton/issues); para vulnerabilidades siga la [política de seguridad](https://github.com/yaleksandr89/php-project-skeleton/security/policy).
+Discute antes los cambios de interfaz Make, matriz PHP, dependencias, montajes y seguridad. Crea una rama separada; usa Conventional Commits firmados con descripción en ruso. Revisa el diff completo, pruebas pertinentes en copias desechables, seis idiomas y ausencia de secretos. No pruebes proyectos reales ni instales PHP en el host para las pruebas.
 
-## Antes de abrir un PR
+- [GitHub Issues](https://github.com/yaleksandr89/docker-php-composer/issues)
+- [GitHub Discussions](https://github.com/yaleksandr89/docker-php-composer/discussions)
+- [Política de seguridad](https://github.com/yaleksandr89/docker-php-composer/security/policy)
 
-- Discuta primero cambios sustanciales de API, compatibilidad, dependencias y seguridad.
-- Cree una rama por tarea y Conventional Commits firmados con descripción rusa.
-- Antes del PR revise todo el diff, ejecute `composer check` y `git diff --check` y declare resultados y limitaciones reales.
-- Sincronice seis idiomas; use datos sintéticos.
-- No divulgue secretos ni vulnerabilidades en incidencias públicas.
+## Pruebas
 
-Consulte [Desarrollo](https://github.com/yaleksandr89/php-project-skeleton/blob/master/docs/langs/es/development.md) para los comandos y requisitos del código.
+Estos comandos ejecutan pruebas reales en copias sintéticas independientes; HOST_CALLBACK=yes verifica la conexión por la puerta de enlace, DELETE_TEST_VOLUMES=yes permite borrar únicamente volúmenes de prueba cuya propiedad se ha comprobado. Sin este último, se conservan copias y volúmenes. Sin prune global. CI comprueba estática, smoke modern y legacy separados, arranque de las tres líneas, aislamiento, cambio de proyecto e integración CLI del IDE. La aceptación GUI es manual.
 
 ```bash
-# Instalar las versiones fijadas
-composer install
-
-# Ejecutar todos los controles de calidad
-composer check
-
-# Comprobar errores de espacios
 git diff --check
+make help
+bash tests/static.sh
+HOST_CALLBACK=yes DELETE_TEST_VOLUMES=yes make test PHP=8.4
 ```
+
+[Operaciones y comandos Make](https://github.com/yaleksandr89/docker-php-composer/blob/master/docs/langs/es/guides/operations.md)

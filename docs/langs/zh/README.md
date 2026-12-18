@@ -1,81 +1,92 @@
-# PHP Project Skeleton
+# Docker PHP Composer
 
-[![Source](https://img.shields.io/badge/source-GitHub-blue?style=flat-square)](https://github.com/yaleksandr89/php-project-skeleton)
-[![PHP](https://img.shields.io/badge/PHP-8.3%20%7C%208.4%20%7C%208.5%20%7C%208.6-777BB4?style=flat-square)](https://www.php.net/)
-[![CI](https://github.com/yaleksandr89/php-project-skeleton/actions/workflows/ci.yml/badge.svg)](https://github.com/yaleksandr89/php-project-skeleton/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-brightgreen?style=flat-square)](../../../LICENSE)
+[![Source Code](https://img.shields.io/badge/source-yaleksandr89%2Fdocker--php--composer-blue.svg?style=flat-square)](https://github.com/yaleksandr89/docker-php-composer)
+[![PHP](https://img.shields.io/badge/PHP-8.3%20%7C%208.4%20%7C%208.5-777BB4.svg?style=flat-square&logo=php&logoColor=white)](https://www.php.net/)
+[![Composer](https://img.shields.io/badge/Composer-2.11.4-885630.svg?style=flat-square&logo=composer&logoColor=white)](https://getcomposer.org/)
+[![Xdebug](https://img.shields.io/badge/Xdebug-3.5.3-6E85B7.svg?style=flat-square)](https://xdebug.org/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED.svg?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
+[![CI](https://github.com/yaleksandr89/docker-php-composer/actions/workflows/ci.yml/badge.svg)](https://github.com/yaleksandr89/docker-php-composer/actions/workflows/ci.yml)
+[![Software License](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](../../../LICENSE.md)
 
-![PHP 项目模板封面](../../assets/php-project-skeleton-readme-cover.png)
+![Docker PHP Composer — 用于本地开发的容器化 PHP CLI 解释器](../../assets/docker-php-composer-readme-cover.png)
 
 ## 选择语言
 
 | Русский | English | Español | 中文 | Français | Deutsch |
 | --- | --- | --- | --- | --- | --- |
-| [Русский](../../../README.md) | [English](../en/README.md) | [Español](../es/README.md) | **中文** | [Français](../fr/README.md) | [Deutsch](../de/README.md) |
+| [Русский](../../../README.md) | [English](../en/README.md) | [Español](../es/README.md) | **已选择** | [Français](../fr/README.md) | [Deutsch](../de/README.md) |
 
-<!-- skeleton-overview:start -->
-独立 `PHP` 项目模板，包含 `Composer`、`PSR-4` 自动加载、`PHPUnit`、`PHPStan`、`PHP-CS-Fixer` 和 `GitHub Actions`。开发时选择项目类型（`HTTP`、`CLI` 或其他）；模板不提供应用入口。
-<!-- skeleton-overview:end -->
+基于 Docker Compose 的本地 PHP 开发工具集：独立的 PHP CLI 解释器、Composer、Xdebug 和全局工具均运行在容器内。源代码保留在宿主机并挂载到 `/project`。PhpStorm 可选择对应的 Compose 解释器。
 
-## 要求
+这是可信项目的本地 CLI 环境，并非沙箱或生产环境。项目代码及 Composer 脚本/插件可修改宿主机挂载的文件。
 
-- 运行环境：`PHP 8.3–8.6`。
-- 完整检查：`PHP 8.5`、`Composer 2` 及开发工具所需扩展（`DOM`、`XML`、`XMLWriter`、`mbstring`、`tokenizer`、`ctype`、`filter`、`iconv`）。
-- 本地覆盖率需要 `Xdebug` 或 `PCOV`。
+## 功能
+
+- 同时启动 PHP 8.3–8.5，或选择单一版本；PHP 8.2 和 8.1 须显式启动。
+- Composer、扩展和 CLI 工具；各 PHP 版本使用独立的 home 和缓存。
+- 触发式 Xdebug，PhpStorm 连接到已运行的容器。
+- 现代版本包含 Deployer 8.0.5，默认不挂载 SSH 密钥。
+- 顺序切换可信项目，或并行运行独立实例。
+
+## 架构
+
+```mermaid
+flowchart TD
+    I["PhpStorm / 终端"] --> C["Docker Compose: PHP CLI"]
+    P["宿主机上的可信项目"] <-->|/project| C
+    C --> A["php83"]
+    C --> B["php84"]
+    C --> D["php85"]
+    A --- V1[("独立 home / 缓存 8.3")]
+    B --- V2[("独立 home / 缓存 8.4")]
+    D --- V3[("独立 home / 缓存 8.5")]
+```
+
+## 环境要求
+
+已验证环境：Ubuntu 26.04、linux/amd64、本地 Docker Engine 与 Compose（v2 接口）、GNU Make、Bash、Git、Python 3 和 Ubuntu 标准工具（含 flock）。静态测试还需 Zsh。宿主机无需 PHP 或 Composer。其他系统和架构尚未验证。
 
 ## 快速开始
 
-<!-- skeleton-clone:start -->
-**创建新项目？** 请阅读[分步指南](getting-started.md)：Local-first 或 GitHub-first、预览、应用、清理及 GitHub 设置。下面的命令仅用于检查模板本身。
-
-克隆模板以检查工程设施。
-
 ```bash
-# 克隆仓库
-git clone https://github.com/yaleksandr89/php-project-skeleton.git
-
-# 进入项目目录
-cd php-project-skeleton
-```
-<!-- skeleton-clone:end -->
-
-```bash
-# 安装锁定的版本
-composer install
-
-# 运行全部质量检查
-composer check
+git clone https://github.com/yaleksandr89/docker-php-composer.git
+cd docker-php-composer
+make init
 ```
 
-## 示例 API
-
-`Example::repeat()` 将字符串重复 0 到 10 次（含端点）。超出范围会抛出 `InvalidArgumentException`。这是可替换的示例，而不是未来项目的业务逻辑。
+编辑 Compose 同目录生成的 `.env`，将 `HOST_PROJECT_PATH` 设为独立可信项目的已存在绝对路径。不要用 source 执行 .env。启动前检查实例名和配置。
 
 ```bash
-# 通过 Composer 自动加载运行示例
-php -r 'require "vendor/autoload.php"; echo (new Yaleksandr\PhpProjectSkeleton\Example())->repeat("ab", 3), PHP_EOL;'
+make check-env
+make up
+make ps
+make versions
 ```
 
-预期输出：
+make up 启动三个现代服务。未指定版本的单服务命令使用 PHP 8.5；make down 保留卷和缓存。
 
-```text
-ababab
+PHP 8.5 不包含 igbinary 及 Redis/memcached 的相关集成。需要 ext-igbinary 时选择 8.3 或 8.4。PHP 8.2 为过渡版本（安全支持至 2026-12-31），PHP 8.1 已 EOL。旧版本需显式启动，不适合不可信代码。
+
+```bash
+make down
 ```
 
 ## 文档
 
-- [创建项目](getting-started.md)
-- [开发](development.md)
-- [参与贡献](CONTRIBUTING.md)
-- [安全策略](SECURITY.md)
+- [开始使用](guides/getting-started.md)
+- [操作与 Make 命令](guides/operations.md)
+- [故障排查](guides/troubleshooting.md)
+- [版本矩阵、配置与 PhpStorm](reference/runtime.md)
+- [贡献指南](CONTRIBUTING.md)
 
 ## 反馈
 
-- 可复现的错误：[GitHub Issues](https://github.com/yaleksandr89/php-project-skeleton/issues)。
-- 问题和想法：[GitHub Discussions](https://github.com/yaleksandr89/php-project-skeleton/discussions)。
+- 可复现缺陷 — [GitHub Issues](https://github.com/yaleksandr89/docker-php-composer/issues).
+- 问题与建议 — [GitHub Discussions](https://github.com/yaleksandr89/docker-php-composer/discussions).
+- 安全漏洞 — [安全策略](SECURITY.md).
 
 ---
 
 <p align="center">
-  如果这个项目对您有帮助，请在 GitHub 上点亮星标，方便其他开发者找到它。🤘
+  如果这个项目对你有帮助，请在 GitHub 上为它点一颗星，让其他开发者更容易找到它。🤘
 </p>

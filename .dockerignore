@@ -1,0 +1,12 @@
+# По умолчанию контекст закрыт. Разрешены только файлы сборки, без локальных настроек и секретов.
+**
+!docker-configs/Dockerfile
+!docker-configs/install-extensions.sh
+!docker-configs/install-tools.sh
+!docker-configs/php/99-development.ini
+!docker-configs/php/99-jit.ini
+!docker-configs/php/99-xdebug.ini
+!docker-configs/tools/laravel/8.2/composer.json
+!docker-configs/tools/laravel/8.2/composer.lock
+!tools/deployer/composer.json
+!tools/deployer/composer.lock

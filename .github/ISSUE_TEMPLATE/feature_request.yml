@@ -4,7 +4,7 @@ title: "feat: "
 body:
   - type: markdown
     attributes:
-      value: "For vulnerabilities see [Security](https://github.com/yaleksandr89/php-project-skeleton/security/policy). / Об уязвимостях сообщайте приватно."
+      value: "For vulnerabilities see [Security](https://github.com/yaleksandr89/docker-php-composer/security/policy). / Об уязвимостях сообщайте приватно."
   - type: textarea
     id: problem
     attributes:

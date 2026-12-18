@@ -4,17 +4,17 @@ title: "bug: "
 body:
   - type: markdown
     attributes:
-      value: "For vulnerabilities see [Security](https://github.com/yaleksandr89/php-project-skeleton/security/policy). / Об уязвимостях сообщайте приватно."
+      value: "For vulnerabilities see [Security](https://github.com/yaleksandr89/docker-php-composer/security/policy). / Об уязвимостях сообщайте приватно."
   - type: input
     id: summary
     attributes:
       label: Summary / Краткое описание
     validations:
       required: true
-  - type: input
+  - type: textarea
     id: environment
     attributes:
-      label: Version or commit SHA, PHP, OS / Версия или SHA, PHP, ОС
+      label: Commit SHA, OS/architecture, Docker Engine, Compose, PHP service and IDE if relevant / SHA, ОС и архитектура, Docker Engine, Compose, служба PHP и IDE при необходимости
     validations:
       required: true
   - type: textarea
@@ -33,6 +33,7 @@ body:
     id: actual
     attributes:
       label: Actual behavior and sanitized logs / Фактическое поведение и обезличенные логи
+      description: Do not include real .env, credentials, private paths or application data. / Не прикладывайте реальный .env, учётные данные, приватные пути и данные приложения.
     validations:
       required: true
   - type: checkboxes

@@ -1,19 +1,18 @@
-## Цель и scope
+## Цель и scope / Goal and scope
 
-Проблема, решение, связанные Issue, затронутые области и non-goals.
+Проблема, решение, связанные Issue, затронутые области и non-goals. / Problem, solution, related issues, affected areas and non-goals.
 
-## Совместимость и безопасность
+## Совместимость и безопасность / Compatibility and security
 
-Влияние на API, зависимости, платформы и реальные trust boundaries. Укажите необходимые решения о миграции.
+Влияние на Make CLI, PHP-линии, зависимости, mounts, UID/GID и ресурсы Docker. Укажите необходимые решения о миграции. / Impact on Make CLI, PHP lines, dependencies, mounts, UID/GID and Docker resources. Describe migration decisions.
 
-## Проверки
+## Проверки / Checks
 
-- [ ] Полный diff проверен, `git diff --check` проходит.
-- [ ] Тесты покрывают новое поведение и значимые ошибки.
-- [ ] `composer check` выполнен либо перечислены релевантные проверки и причины пропуска остальных.
-- [ ] Документация и шесть локалей соответствуют фактическому поведению.
-- [ ] Нет секретов, приватных данных, `vendor/`, `.build/` и посторонних изменений.
+- [ ] Полный diff проверен, `git diff --check` проходит. / Reviewed the full diff and whitespace.
+- [ ] Выполнены релевантные static/runtime checks в одноразовой среде. / Ran relevant static/runtime checks in disposable fixtures.
+- [ ] Документация и шесть локалей соответствуют поведению. / Documentation and six locales match behavior.
+- [ ] Нет секретов, приватных данных и посторонних изменений. / No secrets, private data or unrelated changes.
 
-## Результаты и ограничения
+## Результаты и ограничения / Results and limitations
 
-Укажите реальные команды, результаты и известные ограничения. Не выдавайте непроверенное за PASS.
+Укажите реальные команды, результаты и причины пропусков. / List actual commands, results and reasons for skipped checks.

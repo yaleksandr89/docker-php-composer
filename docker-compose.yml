@@ -1,0 +1,117 @@
+# Без поля name PhpStorm ищет контейнер по имени каталога этого файла.
+# Одна метка связывает ресурсы с обеими директориями, именем и владельцем.
+x-owner: &owner
+  local.php.instance: "${COMPOSE_PROJECT_NAME:?}|${TOOLKIT_PATH:?}|${HOST_PROJECT_PATH:?}|${HOST_UID:?}:${HOST_GID:?}"
+
+# Сборка и запуск используют одну числовую учётную запись.
+x-args: &args
+  HOST_UID: ${HOST_UID:?}
+  HOST_GID: ${HOST_GID:?}
+# IDE и Make используют общие параметры CLI без публикации портов.
+x-cli: &cli
+  labels: *owner
+  init: true
+  platform: linux/amd64
+  working_dir: /project
+  user: "${HOST_UID:?}:${HOST_GID:?}"
+  environment:
+    TZ: ${TZ:-UTC}
+    DEBUG_HOST: ${DEBUG_HOST:-host.docker.internal}
+    DEBUG_PORT: "${DEBUG_PORT:-9003}"
+  extra_hosts:
+    - host.docker.internal:host-gateway
+# Compose не должен создавать отсутствующий каталог от root.
+x-project: &project
+  type: bind
+  source: ${HOST_PROJECT_PATH:?}
+  target: /project
+  bind:
+    create_host_path: false
+services:
+  # Современная линия. Манифест CLI amd64 и отдельный том home83.
+  php83:
+    <<: *cli
+    build:
+      context: .
+      labels: *owner
+      dockerfile: docker-configs/Dockerfile
+      args:
+        <<: *args
+        LINE: "8.3"
+        BASE: php:8.3.37-cli-trixie@sha256:ce7b2962a75f547bf9fbfb4df30646a4ccf6fdd8f0635d8ce04e464fc904d8c8
+    volumes:
+      - *project
+      - home83:/home/project
+  # Современная линия. Манифест CLI amd64 и отдельный том home84.
+  php84:
+    <<: *cli
+    build:
+      context: .
+      labels: *owner
+      dockerfile: docker-configs/Dockerfile
+      args:
+        <<: *args
+        LINE: "8.4"
+        BASE: php:8.4.28-cli-trixie@sha256:87a911012bbab838509cab230518a83504289868f75d39c855f38030033fa5f3
+    volumes:
+      - *project
+      - home84:/home/project
+  # Современная линия. Манифест CLI amd64 и отдельный том home85.
+  php85:
+    <<: *cli
+    build:
+      context: .
+      labels: *owner
+      dockerfile: docker-configs/Dockerfile
+      args:
+        <<: *args
+        LINE: "8.5"
+        BASE: php:8.5.13-cli-trixie@sha256:feab1da432e89e2de60c795400be1f4b00d6bc76f50c79c0692c186fa3cce0b1
+    volumes:
+      - *project
+      - home85:/home/project
+  # EOL, только профиль legacy. Манифест CLI amd64 и отдельный том home81.
+  php81:
+    <<: *cli
+    profiles: [legacy]
+    build:
+      context: .
+      labels: *owner
+      dockerfile: docker-configs/Dockerfile
+      args:
+        <<: *args
+        LINE: "8.1"
+        BASE: php:8.1.34-cli-bookworm@sha256:f853aa5199f38d517c777e402458578b8d3c7dccf95d181538f7bcfa4cb3e4da
+    volumes:
+      - *project
+      - home81:/home/project
+  # Переходная, только профиль legacy. Манифест CLI amd64 и отдельный том home82.
+  php82:
+    <<: *cli
+    profiles: [legacy]
+    build:
+      context: .
+      labels: *owner
+      dockerfile: docker-configs/Dockerfile
+      args:
+        <<: *args
+        LINE: "8.2"
+        BASE: php:8.2.36-cli-trixie@sha256:870a41c5204a51d95e4937d5bb74457a8d1c59fb141017bda625f693e68886fe
+    volumes:
+      - *project
+      - home82:/home/project
+# Отдельная сеть и постоянный домашний каталог каждой линии внутри экземпляра.
+networks:
+  default:
+    labels: *owner
+volumes:
+  home81:
+    labels: *owner
+  home82:
+    labels: *owner
+  home83:
+    labels: *owner
+  home84:
+    labels: *owner
+  home85:
+    labels: *owner

@@ -1,11 +1,21 @@
-/vendor/
-/composer.phar
-/auth.json
-/.build/
-/.idea/
-*.iml
-/.env
-/.env.local
+# Local Docker configuration
+.env
+.docker.env
+
+# IDEs and operating system
+.idea/
+.vscode/
 .DS_Store
-Thumbs.db
-*~
+
+# Runtime files
+*.log
+*.pid
+*.sock
+
+# Локальные подтверждения томов PhpStorm
+/.phpstorm-proof-*
+# Локальные учётные данные Composer
+auth.json
+
+# Кеш Python
+__pycache__/

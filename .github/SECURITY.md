@@ -4,30 +4,14 @@
 
 | Русский | English | Español | 中文 | Français | Deutsch |
 | --- | --- | --- | --- | --- | --- |
-| **Русский** | [English](https://github.com/yaleksandr89/php-project-skeleton/blob/master/docs/langs/en/SECURITY.md) | [Español](https://github.com/yaleksandr89/php-project-skeleton/blob/master/docs/langs/es/SECURITY.md) | [中文](https://github.com/yaleksandr89/php-project-skeleton/blob/master/docs/langs/zh/SECURITY.md) | [Français](https://github.com/yaleksandr89/php-project-skeleton/blob/master/docs/langs/fr/SECURITY.md) | [Deutsch](https://github.com/yaleksandr89/php-project-skeleton/blob/master/docs/langs/de/SECURITY.md) |
+| **Выбран** | [English](https://github.com/yaleksandr89/docker-php-composer/blob/master/docs/langs/en/SECURITY.md) | [Español](https://github.com/yaleksandr89/docker-php-composer/blob/master/docs/langs/es/SECURITY.md) | [中文](https://github.com/yaleksandr89/docker-php-composer/blob/master/docs/langs/zh/SECURITY.md) | [Français](https://github.com/yaleksandr89/docker-php-composer/blob/master/docs/langs/fr/SECURITY.md) | [Deutsch](https://github.com/yaleksandr89/docker-php-composer/blob/master/docs/langs/de/SECURITY.md) |
 
-<!-- skeleton-security:start -->
-Стабильные релизы пока не опубликованы; сообщения принимаются для актуального default branch.
+До первого Release сообщения принимаются по актуальному master. Современные линии PHP 8.3–8.5 проверяются; 8.2 переходная, 8.1 EOL с явным запуском и без гарантий исправлений upstream. 8.6, 8.0 и 7.4 не поддерживаются.
 
-Реальная граница безопасности шаблона — локальная инициализация файлов и цепочка поставки (`Composer`, `CI`, исходники).
+Контейнер с writable bind может изменять исходники; не выполняйте чужой код. Docker daemon предоставляет полномочия хоста. Не монтируйте сокет, HOME или ключи; SSH/auth только отдельным осознанным способом. Xdebug — исходящее соединение к доверенному клиенту. Устаревшие версии PHP и пакеты ОС могут содержать неисправленные уязвимости.
 
-Запускайте initializer только в доверенной, ещё не инициализированной копии шаблона.
+Сообщайте об уязвимости через приватную форму GitHub. Если она недоступна, запросите приватный канал в Issue без технических деталей. Укажите SHA, PHP-службу, ОС/архитектуру, Docker/Compose, влияние и минимальные шаги на синтетических данных. Не отправляйте реальные .env, ключи, токены, логи приложений или эксплойты. Согласуйте раскрытие с сопровождающим; фиксированный SLA и bounty не обещаются.
 
-## Как сообщить об уязвимости
+[GitHub private vulnerability reporting](https://github.com/yaleksandr89/docker-php-composer/security/advisories/new)
 
-Используйте форму [приватного сообщения об уязвимости](https://github.com/yaleksandr89/php-project-skeleton/security/advisories/new), если она доступна.
-
-Если форма недоступна, запросите приватный канал в публичном Issue без технических деталей.
-
-Подготовьте сообщение:
-
-- SHA коммита;
-- версия `PHP` и операционная система;
-- влияние уязвимости;
-- минимальные шаги воспроизведения на синтетических данных;
-- ожидаемое и фактическое поведение.
-
-Не отправляйте токены, приватные файлы или эксплойты.
-
-Согласуйте раскрытие с сопровождающим; фиксированный SLA и bounty не обещаются.
-<!-- skeleton-security:end -->
+[Матрица, конфигурация и PhpStorm](https://github.com/yaleksandr89/docker-php-composer/blob/master/docs/langs/ru/reference/runtime.md)
