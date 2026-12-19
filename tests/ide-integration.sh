@@ -48,7 +48,7 @@ make config >"$tmp/model"
 printf '%s\n' "COMPOSE_PROJECT_NAME=decoy_$project" COMPOSE_FILE=missing.yml HOST_PROJECT_PATH=/ \
     HOST_UID=0 HOST_GID=0 TZ=Europe/London >"$fixture/.env"
 native() {
-    docker_local compose -f "$kit/docker-compose.yml" "$@"
+    docker_local compose -f "$kit/compose.yaml" "$@"
 }
 for dir in "$kit" "$fixture"; do
     cd "$dir"
@@ -125,7 +125,7 @@ cid=$(dc ps -q php85)
 docker_local run --rm --pull never --network none --user "$(id -u):$(id -g)" \
     --label "local.php.instance=$owner" --label "com.docker.compose.project=$project" \
     --label com.docker.compose.oneoff=True --label com.docker.compose.service=php85 \
-    --label "com.docker.compose.project.config_files=$kit/docker-compose.yml,/tmp/docker_compose/docker-compose.override.test.yml" \
+    --label "com.docker.compose.project.config_files=$kit/compose.yaml,/tmp/docker_compose/docker-compose.override.test.yml" \
     --mount "type=volume,source=$volume,target=/opt/.phpstorm_helpers" "$project-php85" true
 make check-env
 [[ ! -e $proof && ! -L $proof ]]
@@ -165,10 +165,10 @@ deny 'foreign consumer' bash "$root/scripts/ide-fixture.sh" cleanup "$id"
 [[ $(dc ps -q php85) == "$cid" ]]
 remove_consumer
 # Дополнительная точка монтирования запрещена и при прежних метках.
-cp docker-compose.yml "$tmp/original"
-sed -i '/home85:\/home\/project/a\      - home84:/extra' docker-compose.yml
+cp compose.yaml "$tmp/original"
+sed -i '/home85:\/home\/project/a\      - home84:/extra' compose.yaml
 deny 'Unsafe model' make down
-cp "$tmp/original" docker-compose.yml
+cp "$tmp/original" compose.yaml
 [[ $(dc ps -q php85) == "$cid" ]]
 make down
 remove_tag="$project-php85:latest"

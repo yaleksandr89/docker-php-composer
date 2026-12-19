@@ -35,7 +35,14 @@ fixture="$parent/project fixture"
 owner="$project|$kit|$fixture|$(id -u):$(id -g)"
 echo "Cleanup from $root: bash scripts/ide-fixture.sh cleanup $id"
 trap 'echo "Failed at line $LINENO. Inspect $parent and the named resources before retrying." >&2' ERR
-files=(Makefile .dockerignore .env.example docker-compose.yml scripts/{toolkit.sh,validate-compose.py}
+compose_file=compose.yaml
+# Только очистка ранее зарегистрированной копии: её файлы и хеши не переименовываем.
+# Команды самой копии всё равно проверяются её исходным валидатором.
+if [[ $1 == cleanup && ! -e $kit/compose.yaml && ! -L $kit/compose.yaml &&
+    -f $kit/docker-compose.yml && ! -L $kit/docker-compose.yml ]]; then
+    compose_file=docker-compose.yml
+fi
+files=(Makefile .dockerignore .env.example "$compose_file" scripts/{toolkit.sh,validate-compose.py}
     tools/deployer/composer.{json,lock}
     docker-configs/{Dockerfile,install-{extensions,tools}.sh,php/99-{development,jit,xdebug}.ini,tools/laravel/8.2/composer.{json,lock}} tests/runtime.php)
 config() {
@@ -79,7 +86,7 @@ if [[ $1 == prepare ]]; then
     timeout 90 make -f Makefile check-env doctor
     trap - EXIT INT TERM
     printf 'Config: %s/.env\n' "$kit"
-    printf 'Toolkit: %s\nProject: %s\nCompose: %s\nName: %s\nService: php85\n' "$kit" "$fixture" "$kit/docker-compose.yml" "$project"
+    printf 'Toolkit: %s\nProject: %s\nCompose: %s\nName: %s\nService: php85\n' "$kit" "$fixture" "$kit/compose.yaml" "$project"
     exit 0
 fi
 

@@ -21,7 +21,7 @@ docker_local() {
 dc() {
     local profile_args=()
     if [[ ${profiles-all} == all ]]; then profile_args=(--profile '*'); fi
-    docker_local compose --project-directory "$PWD" "${profile_args[@]}" -p "$project" --env-file "$PWD/.env" -f "$PWD/docker-compose.yml" "$@"
+    docker_local compose --project-directory "$PWD" "${profile_args[@]}" -p "$project" --env-file "$PWD/.env" -f "$PWD/compose.yaml" "$@"
 }
 run() {
     dc exec -T "$service" "$@"
@@ -48,7 +48,7 @@ select_copy() {
 prepare() {
     cd "$root"
     mkdir "$tmp/$1"
-    cp --parents Makefile .dockerignore docker-compose.yml scripts/{toolkit.sh,validate-compose.py} \
+    cp --parents Makefile .dockerignore compose.yaml scripts/{toolkit.sh,validate-compose.py} \
         tools/deployer/composer.{json,lock} \
         docker-configs/{Dockerfile,install-{extensions,tools}.sh,php/99-{development,jit,xdebug}.ini,tools/laravel/8.2/composer.{json,lock}} tests/runtime.php "$tmp/$1"
     select_copy "$1"
@@ -289,6 +289,7 @@ if make clean >refusal 2>&1; then
     exit 1
 fi
 grep -q "Require CONFIRM=project" refusal
+refresh_selected=yes
 if (( !$# )); then
     timeout 1800 make build
     timeout 2400 make up
@@ -297,17 +298,35 @@ if (( !$# )); then
     [[ $(dc ps --services --status running | sort) == $'php83\nphp84\nphp85' ]]
     make down
     set -- 8.3 8.4 8.5
+    refresh_selected=no
 fi
 for line in "$@"; do
     service=php${line/./}
     start=up
     case "$line" in 8.1|8.2) start=up-legacy ;; esac
+    # Явно запрашиваем свежую базу; EOL 8.1 остаётся закреплённой.
+    if [[ $line != 8.1 && $refresh_selected == yes ]]; then
+        timeout 1200 make build PHP="$line"
+        [[ -z $(dc ps -aq) ]]
+    fi
     timeout 1200 make "$start" PHP="$line"
     [[ $(dc ps --services --status running) == "$service" ]]
 
     [[ $(docker_local inspect --format '{{.Config.User}} {{len .Mounts}} {{len .NetworkSettings.Ports}} {{.HostConfig.Privileged}}' "$(dc ps -q "$service")") == "$(id -u):$(id -g) 2 0 false" ]]
-    patch=$(sed -n "s/.*BASE: php:\($line\.[0-9]*\)-cli-.*/\1/p" docker-compose.yml)
-    [[ $(run php -r 'echo PHP_VERSION;' 2>stderr) == "$patch" && ! -s stderr ]]
+    # Проверяем фактический стабильный patch выбранной линии, а не строку moving-тега.
+    patch=$(run php -r 'echo PHP_VERSION;' 2>stderr)
+    [[ $patch =~ ^8\.[1-5]\.[0-9]+$ && ${patch%.*} == "$line" && ! -s stderr ]]
+    if [[ $line == 8.1 ]]; then
+        [[ $patch == 8.1.34 ]]
+        [[ $(run sh -ec '. /etc/os-release; echo "$ID:$VERSION_CODENAME"') == debian:bookworm ]]
+    else
+        [[ $(run sh -ec '. /etc/os-release; echo "$ID:$VERSION_CODENAME"') == debian:trixie ]]
+    fi
+    [[ $(run uname -m) == x86_64 ]]
+    echo "Resolved PHP $patch"
+    image_id=$(docker_local image inspect --format '{{.Id}}' "$project-$service:latest")
+    [[ $(docker_local container inspect --format '{{.Image}}' "$(dc ps -q "$service")") == "$image_id" ]]
+    echo "Toolkit image ID $image_id"
     [[ $(run php -d max_execution_time=17 -r 'echo ini_get("max_execution_time");') == 17 ]]
     if [[ $line == 8.5 ]]; then
         [[ $(run php -n -r 'echo (int)function_exists("opcache_get_status"), (int)extension_loaded("xdebug");') == 10 ]]
@@ -357,11 +376,30 @@ for line in "$@"; do
     make composer PHP="$line" ARGS='validate --strict'
     make composer PHP="$line" ARGS='install --no-interaction --no-scripts --no-plugins'
     debug_session
+    # Для 8.4 проверяем локальный точный patch на реально опубликованной версии.
+    # Другой запрос из .env не должен незаметно исполняться в старом контейнере.
+    if [[ $line == 8.4 ]]; then
+        cid=$(dc ps -q "$service")
+        printf 'PHP84_VERSION=%s\n' "$patch" >>.env
+        if make php PHP=8.4 ARGS=-v >refusal 2>&1; then exit 1; fi
+        grep -F 'PHP selection changed' refusal
+        [[ $(dc ps -q "$service") == "$cid" ]]
+    fi
     make down
     [[ -z $(dc ps -aq) ]]
     printf '\nLABEL test.rebuild="%s"\n' "$line" >>docker-configs/Dockerfile
     timeout 1200 make "$start" PHP="$line"
-    [[ $(docker_local inspect --format '{{index .Config.Labels "test.rebuild"}}' "$(dc ps -q "$service")") == "$line" ]]
+    cid=$(dc ps -q "$service")
+    [[ $(docker_local inspect --format '{{index .Config.Labels "test.rebuild"}}' "$cid") == "$line" ]]
+    recreated_image=$(docker_local image inspect --format '{{.Id}}' "$project-$service:latest")
+    [[ $recreated_image != "$image_id" ]]
+    [[ $(docker_local container inspect --format '{{.Image}}' "$cid") == "$recreated_image" ]]
+    echo "Recreated toolkit image ID $recreated_image"
+    if [[ $line == 8.4 ]]; then
+        [[ $(run php -r 'echo PHP_VERSION;') == "$patch" ]]
+        [[ $(docker_local inspect --format '{{index .Config.Labels "local.php.release"}}' "$(dc ps -q "$service")") == "$patch" ]]
+        echo "Exact PHP $patch OK"
+    fi
     run bash -ec 'test "$(cat "$COMPOSER_CACHE_DIR/probe")" = "$1" && test "$(cat "$COMPOSER_HOME/probe")" = "$1" && test "$(cat "$1.txt")" = "$1"' _ "$line"
     [[ -z $(find "$fixture" \( ! -uid "$(id -u)" -o ! -gid "$(id -g)" \) -print) ]]
     make doctor PHP="$line"

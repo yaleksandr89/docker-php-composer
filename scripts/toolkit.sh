@@ -19,6 +19,14 @@ case "$SELECTOR" in
     *) fail 'Invalid PHP selector' ;;
 esac
 service=php${line/./}
+# После окончания поддержки не выдаём доступный исторический тег за security update.
+warn82() {
+    if [[ $(date -u +%Y%m%d) > 20261231 ]]; then
+        echo 'WARNING: PHP 8.2 EOL; available tags do not imply security support; no automatic migration' >&2
+    else
+        echo 'WARNING: PHP 8.2 transitional; security support ends 2026-12-31; no automatic migration' >&2
+    fi
+}
 case "$action" in
     init)
         [[ ! -L .env && ( ! -e .env || -f .env ) ]] || fail 'Expected regular .env'
@@ -44,11 +52,14 @@ case "$action" in
     up-legacy)
         case "$line" in
             8.1) echo 'WARNING: PHP 8.1 EOL, unpatched GHSA-mmf9-xm3v-hg2x, avoid untrusted HTTP' >&2 ;;
-            8.2) echo 'WARNING: PHP 8.2 transitional' >&2 ;;
+            8.2) warn82 ;;
             *) fail 'Explicit transitional or legacy PHP required' ;;
         esac ;;
-    up|build|rebuild)
+    up)
         [[ $line != 8.1 && $line != 8.2 ]] || fail 'Use up-legacy with explicit PHP' ;;
+    build|rebuild)
+        [[ $line != 8.1 ]] || fail 'PHP 8.1 EOL is frozen; use up-legacy with explicit PHP'
+        if [[ $line == 8.2 ]]; then warn82; fi ;;
 
     clean) [[ $CONFIRMATION == project ]] || fail 'Require CONFIRM=project' ;;
 esac
@@ -59,11 +70,20 @@ if IFS= read -r -d '' _ <.env; then fail "Binary dotenv"; fi
 declare -A cfg
 while IFS= read -r row || [[ -n $row ]]; do
     [[ -z $row || $row == '#'* ]] && continue
-    [[ $row =~ ^(COMPOSE_PROJECT_NAME|TOOLKIT_PATH|HOST_PROJECT_PATH|HOST_UID|HOST_GID|TZ|DEBUG_HOST|DEBUG_PORT)=(.+)$ ]] || fail 'Invalid .env entry'
+    [[ $row =~ ^(COMPOSE_PROJECT_NAME|TOOLKIT_PATH|HOST_PROJECT_PATH|HOST_UID|HOST_GID|TZ|DEBUG_HOST|DEBUG_PORT|PHP8[2345]_VERSION)=(.+)$ ]] || fail 'Invalid .env entry'
     key=${BASH_REMATCH[1]}
     [[ ! -v cfg[$key] ]] || fail "Duplicate $key"
     cfg[$key]=${BASH_REMATCH[2]}
 done <.env
+# Селектор PHP по-прежнему выбирает службу. .env меняет только patch этой линии.
+# Отсутствующие параметры сохраняют совместимость со старым .env, пустые запрещены.
+declare -A releases=([php81]=8.1.34)
+for minor in 2 3 4 5; do
+    key=PHP8${minor}_VERSION
+    release=${cfg[$key]-8.$minor}
+    [[ $release =~ ^8\.$minor(\.(0|[1-9][0-9]*))?$ ]] || fail "Invalid $key: expected 8.$minor or a stable patch of that line"
+    releases[php8$minor]=$release
+done
 project=${cfg[COMPOSE_PROJECT_NAME]:-}
 [[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || fail 'Invalid project name'
 [[ ${cfg[TOOLKIT_PATH]:-} == "$(pwd -P)" && $PWD == "$(pwd -P)" && $PWD =~ ^/[[:alnum:]_./+@\ -]+$ ]] || fail 'Set TOOLKIT_PATH to pwd -P'
@@ -98,10 +118,11 @@ engine() {
     env -i PATH="$PATH" HOME="$HOME" DOCKER_CONFIG="$anonymous" docker --context default "$@"
 }
 dc() {
-    engine compose --project-directory "$PWD" --profile '*' -f docker-compose.yml --env-file .env -p "$project" "$@"
+    engine compose --project-directory "$PWD" --profile '*' -f compose.yaml --env-file .env -p "$project" "$@"
 }
 model=$(dc config --format json)
-inventory=$(env -i PATH="$PATH" HOME="$HOME" DOCKER_CONFIG="$anonymous" python3 -I scripts/validate-compose.py "$project" "$path" "${cfg[DEBUG_HOST]:-host.docker.internal}" "$port" "$zone" "$action" <<<"$model")
+inventory=$(env -i PATH="$PATH" HOME="$HOME" DOCKER_CONFIG="$anonymous" python3 -I scripts/validate-compose.py "$project" "$path" "${cfg[DEBUG_HOST]:-host.docker.internal}" "$port" "$zone" "$action" \
+    "${releases[php82]}" "${releases[php83]}" "${releases[php84]}" "${releases[php85]}" <<<"$model")
 case "$action" in
     config) printf '%s\n' "$model"; exit ;;
     check-env|fresh) exit ;;
@@ -109,28 +130,43 @@ case "$action" in
 esac
 selected=("$service")
 if [[ $DEFAULT_SELECTION == undefined ]]; then selected=(php83 php84 php85); fi
+# После проверки принадлежности сверяем выбранный тег и реальный PHP в контейнере.
+# -n и /opt исключают пользовательские INI и рабочий каталог приложения.
+check_running_release() {
+    local candidate=$1 actual configured expected
+    expected=${releases[$candidate]}
+    configured=$(engine container inspect -f '{{index .Config.Labels "local.php.release"}}' "$project-$candidate-1")
+    [[ $configured == "$expected" ]] || fail "PHP selection changed for $candidate (expected $expected). Run make up or make up-legacy for that line."
+    actual=$(dc exec -T -w /opt "$candidate" php -n -r 'echo PHP_VERSION;')
+    [[ $actual =~ ^8\.[1-5]\.(0|[1-9][0-9]*)$ && ${actual%.*} == "8.${candidate: -1}" &&
+        ( $expected == "${actual%.*}" || $expected == "$actual" ) ]] ||
+        fail "Unexpected PHP runtime for $candidate (expected $expected)"
+}
 case "$action" in
     up-legacy|up)
         # Не заменяем проверенный образ только из-за смены каталога проекта.
+        # Валидатор разрешает reuse лишь при совпадении выбранного PHP.
         if [[ -z $inventory ]]; then
-            dc up -d --build "${selected[@]}"
-            exit
-        fi
-        override=${inventory%%$'\n'*}
-        build=()
-        for candidate in "${selected[@]}"; do
-            if ! grep -Fxq "$candidate" <<<"$inventory"; then
-                build+=("$candidate")
-            fi
-        done
-        if (( ${#build[@]} )); then dc build "${build[@]}"; fi
-        if [[ -n $override ]]; then
-            dc -f - up -d --no-build "${selected[@]}" <<<"$override"
+            dc --progress plain up -d --build "${selected[@]}"
         else
-            dc up -d --no-build "${selected[@]}"
-        fi ;;
-    build) dc build "${selected[@]}" ;;
-    rebuild) dc build --no-cache "${selected[@]}" ;;
+            override=${inventory%%$'\n'*}
+            build=()
+            for candidate in "${selected[@]}"; do
+                if ! grep -Fxq "$candidate" <<<"$inventory"; then
+                    build+=("$candidate")
+                fi
+            done
+            if (( ${#build[@]} )); then dc --progress plain build "${build[@]}"; fi
+            if [[ -n $override ]]; then
+                dc -f - up -d --no-build "${selected[@]}" <<<"$override"
+            else
+                dc up -d --no-build "${selected[@]}"
+            fi
+        fi
+        for candidate in "${selected[@]}"; do check_running_release "$candidate"; done ;;
+    # Явное обновление базы в пределах выбранной линии. Plain вывод сохраняет resolved digest.
+    build) dc --progress plain build --pull "${selected[@]}" ;;
+    rebuild) dc --progress plain build --pull --no-cache "${selected[@]}" ;;
     down|clean) dc down ;;
     ps|images) dc "$action" ;;
     containers) dc ps -a ;;
@@ -140,6 +176,8 @@ case "$action" in
         start=up
         if [[ $line == 8.1 || $line == 8.2 ]]; then start=up-legacy; fi
         grep -Fxq "$service" <<<"$running" || fail "Run make $start PHP=$line"
+        # Логи остаются доступными для диагностики старого контейнера.
+        if [[ $action != logs ]]; then check_running_release "$service"; fi
         case "$action" in
             restart) dc restart "$service" ;;
             logs) flock -u 9; dc logs -f "$service" ;;

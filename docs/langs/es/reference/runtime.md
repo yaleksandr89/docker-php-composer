@@ -2,14 +2,14 @@
 
 ## Matriz de compatibilidad
 
-Verificado el 15–18 de diciembre de 2026 en Ubuntu 26.04, linux/amd64, Docker Engine 29.10.2, Compose v5.8.1 (interfaz v2). Cada servicio fija el digest del manifiesto oficial amd64 PHP CLI. Compose es la fuente de versiones. Otras arquitecturas y plugins antiguos no se han probado.
+Verificado el 15–18 de diciembre de 2026 en Ubuntu 26.04, linux/amd64, Docker Engine 29.10.2, Compose v5.8.1 (interfaz v2). `compose.yaml` selecciona etiquetas oficiales CLI/trixie para PHP 8.2–8.5 en linux/amd64 según el `.env` local: minor o parche exacto de la misma línea; PHP 8.1.34 sigue fijado por digest (CLI/bookworm). Parches verificados el 15–18 de diciembre de 2026 antes del cambio a etiquetas móviles: 8.5.13, 8.4.28, 8.3.37, 8.2.36 y 8.1.34. Son resultados históricos, no las versiones actuales de las imágenes. Otras arquitecturas y plugins antiguos no se han probado.
 
 | PHP CLI | Servicio | Debian | Nivel y herramientas |
 |---|---|---|---|
-| 8.5.13 | php85 | trixie | Moderno; Deployer 8.0.5; sin igbinary ni sus integraciones Redis/memcached |
-| 8.4.28 | php84 | trixie | Moderno; Deployer 8.0.5 |
-| 8.3.37 | php83 | trixie | Moderno; Deployer 8.0.5 |
-| 8.2.36 | php82 | trixie | Transitorio; sin Deployer; soporte de seguridad hasta 31-12-2026 |
+| 8.5.x | php85 | trixie | Moderno; Deployer 8.0.5; sin igbinary ni sus integraciones Redis/memcached |
+| 8.4.x | php84 | trixie | Moderno; Deployer 8.0.5 |
+| 8.3.x | php83 | trixie | Moderno; Deployer 8.0.5 |
+| 8.2.x | php82 | trixie | Transitorio; sin Deployer; soporte de seguridad hasta 31-12-2026 |
 | 8.1.34 | php81 | bookworm | EOL; sin Deployer ni Laravel Installer |
 
 PHP 8.6 se aplaza hasta Xdebug estable compatible y pruebas completas. PHP 7.4 y 8.0 están deshabilitados. PHP 8.1 tiene una vulnerabilidad conocida sin corregir de respuestas HTTP ([aviso](https://github.com/php/php-src/security/advisories/GHSA-mmf9-xm3v-hg2x)); no proceses respuestas no confiables. Probar EOL no garantiza seguridad.
@@ -51,7 +51,7 @@ make down && make up
 | Make | Efecto |
 |---|---|
 | `help, init, check-env, config` | Ayuda, crear env ausente, validar recursos/configuración, JSON resuelto. |
-| `build, rebuild, up` | Sin selector compila/inicia modernas; rebuild sin caché. up puede reutilizar imagen comprobada al cambiar proyecto; build explícito actualiza. |
+| `build, rebuild, up` | Sin selector, compila/inicia las líneas modernas. PHP=8.4 selecciona solo php84. build actualiza la base (--pull); rebuild también desactiva la caché. up compila cuando hace falta sin forzar pull y puede reutilizar la imagen al cambiar de proyecto. Se permite build/rebuild PHP=8.2 explícito; 8.1 sigue fijado. |
 | `up-legacy PHP=8.2, up-legacy PHP=8.1` | Una línea antigua explícita, conserva el selector para ejecución y diagnóstico. |
 | `restart, logs, shell` | Reiniciar servicio, seguir logs hasta Ctrl+C, abrir Bash. |
 | `php, composer` | PHP/Composer en /project con ARGS. |
@@ -63,7 +63,7 @@ make down && make up
 Los comandos de una línea usan php85 activa por defecto; no autoinicio ni fallback. Cada instancia/línea tiene volumen /home/project con .composer y .cache/composer; las herramientas /opt no quedan ocultas. ARGS se divide en espacios/tabulaciones; comillas internas no agrupan. Para argumentos complejos, valida la instancia y usa Compose directo como se indica.
 
 ```bash
-make check-env && docker --context default compose --env-file .env -f docker-compose.yml exec php84 php -r 'echo PHP_VERSION, PHP_EOL;'
+make check-env && docker --context default compose --env-file .env -f compose.yaml exec php84 php -r 'echo PHP_VERSION, PHP_EOL;'
 ```
 
 ## Configuración PHP y depuración
@@ -87,7 +87,7 @@ Desde la raíz, ejecuta la fixture en Bash o Zsh. Crea carpetas privadas vecinas
 Para sesión CLI entrante configura Settings → PHP → Servers: Name phpkit-cli, Host localhost, Port 80, Debugger Xdebug, Project → /project. Es un registro de rutas, no un servicio HTTP. Escucha 9003 y breakpoint línea 8; desde Toolkit ejecuta el comando de abajo. Comprueba pausa/pila y continúa hasta 42/salida 0. php83/php84 con make up seleccionado, php82/php81 con make up-legacy y --profile legacy antes de exec. Usa selector, mapping y serverName correctos.
 
 ```bash
-make check-env && docker --context default compose -f docker-compose.yml exec -T -e PHP_IDE_CONFIG=serverName=phpkit-cli -e XDEBUG_TRIGGER=1 php85 php /project/debug-target.php
+make check-env && docker --context default compose -f compose.yaml exec -T -e PHP_IDE_CONFIG=serverName=phpkit-cli -e XDEBUG_TRIGGER=1 php85 php /project/debug-target.php
 ```
 
 Para reutilizar fixture, make down conserva volúmenes. Para eliminarla cierra IDE y ejecuta cleanup con ID exacto impreso desde raíz original. prepare intenta limpiar ante fallo. Conserva fixture/error si cleanup rechaza. Operaciones normales dejan helper externo inactivo intacto solo si ausente del modelo, nombre <project>_phpstorm_helpers_PS-N.N.N exacto, driver/scope local, sin opciones, labels Compose coincidentes, sin label de instancia ni consumidores incluso detenidos. Una fixture nueva rechaza recursos existentes. Limpieza requiere eventos de montaje o recibo privado .phpstorm-proof-* correspondiente y metadatos completos, creación incluida; no copies/falsifiques recibos. Sin historial inspecciona volumen exacto y consumidores; conserva sin prueba independiente. Nombres únicos no deben diferir solo por mayúsculas, guion o subrayado; conserva rutas/nombres activos.

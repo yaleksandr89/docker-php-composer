@@ -29,8 +29,10 @@ help:
 		'make init: Create missing .env / Создать .env без перезаписи' \
 		'make check-env: Verify local instance / Проверить локальный экземпляр' \
 		'make config: Print resolved model / Показать конфигурацию Compose' \
-		'make build: Build PHP 8.3–8.5 / Собрать PHP 8.3–8.5' \
-		'make rebuild PHP=8.4: Build without cache / Пересобрать выбранную линию без кеша' \
+		'make build: Refresh base and build PHP 8.3–8.5 / Обновить базы и собрать PHP 8.3–8.5' \
+		'make build PHP=8.4: Build selected minor or patch from .env / Собрать выбранную линию или patch из .env' \
+		'make build PHP=8.2: Refresh transitional line / Обновить переходную линию PHP' \
+		'make rebuild PHP=8.4: Refresh base and build without cache / Обновить базу и пересобрать без кеша' \
 		'make up: Build and start PHP 8.3–8.5 / Собрать и запустить PHP 8.3–8.5' \
 		'make up PHP=8.4: Start selected PHP / Запустить выбранную версию PHP' \
 		'make up-legacy PHP=8.2: Transitional PHP / Переходная версия PHP' \
