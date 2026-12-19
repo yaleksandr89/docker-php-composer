@@ -35,7 +35,9 @@ make versions PHP=8.4
 
 ## PhpStorm
 
-В Settings → PHP → CLI Interpreter добавьте Docker Compose, выберите тот же docker-compose.yml и службу php85, бинарник php, Lifecycle: Connect to existing container (exec). Оставьте Environment variables пустым, сопоставьте корень приложения с /project. Запустите нужную службу через Make до запуска IDE; прямые команды IDE обходят защиту Make.
+В Settings → PHP → CLI Interpreter добавьте Docker Compose, выберите тот же compose.yaml и службу php85, бинарник php, Lifecycle: Connect to existing container (exec). Оставьте Environment variables пустым, сопоставьте корень приложения с /project. Запустите нужную службу через Make до запуска IDE; прямые команды IDE обходят защиту Make.
+
+Если используете прежнюю копию с docker-compose.yml, после обновления укажите `compose.yaml` в интерпретаторах PhpStorm. Имена Compose, служб, томов и путь /project не меняются. Запустите нужную службу через Make; образ без метки выбора PHP будет пересобран при необходимости. Не создавайте второй Compose-файл и не удаляйте существующие тома.
 
 [Матрица, конфигурация и PhpStorm](../reference/runtime.md)
 

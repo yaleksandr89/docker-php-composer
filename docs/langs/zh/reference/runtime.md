@@ -2,14 +2,14 @@
 
 ## 兼容性矩阵
 
-2026 年 12 月 15–18 日，在 Ubuntu 26.04、linux/amd64、Docker Engine 29.10.2、Compose v5.8.1（v2 接口）验证。Compose 各服务固定官方 amd64 PHP CLI manifest digest，版本以 Compose 为准。其他架构和旧版插件未验证。
+2026 年 12 月 15–18 日，在 Ubuntu 26.04、linux/amd64、Docker Engine 29.10.2、Compose v5.8.1（v2 接口）验证。`compose.yaml` 根据本地 `.env` 为 PHP 8.2–8.5 选择 linux/amd64 官方稳定 CLI/trixie 标签：minor 或同一版本线的精确补丁；PHP 8.1.34 仍固定 digest（CLI/bookworm）。切换到可变标签之前，2026 年 12 月 15–18 日验证的补丁版本为 8.5.13、8.4.28、8.3.37、8.2.36 和 8.1.34。这些是历史验证结果，不代表当前镜像版本。其他架构和旧版插件未验证。
 
 | PHP CLI | 服务 | Debian | 版本层级和工具 |
 |---|---|---|---|
-| 8.5.13 | php85 | trixie | 现代；Deployer 8.0.5; 无 igbinary 及 Redis/memcached 相关集成 |
-| 8.4.28 | php84 | trixie | 现代；Deployer 8.0.5 |
-| 8.3.37 | php83 | trixie | 现代；Deployer 8.0.5 |
-| 8.2.36 | php82 | trixie | 过渡；无 Deployer；安全支持至 2026-12-31 |
+| 8.5.x | php85 | trixie | 现代；Deployer 8.0.5; 无 igbinary 及 Redis/memcached 相关集成 |
+| 8.4.x | php84 | trixie | 现代；Deployer 8.0.5 |
+| 8.3.x | php83 | trixie | 现代；Deployer 8.0.5 |
+| 8.2.x | php82 | trixie | 过渡；无 Deployer；安全支持至 2026-12-31 |
 | 8.1.34 | php81 | bookworm | EOL；无 Deployer 或 Laravel Installer |
 
 PHP 8.6 等待兼容稳定 Xdebug 和完整验证。PHP 7.4 与 8.0 禁用。PHP 8.1 存在未修复 HTTP 响应漏洞（[公告](https://github.com/php/php-src/security/advisories/GHSA-mmf9-xm3v-hg2x)）；不要处理不可信响应。EOL 测试不等于安全保证。
@@ -51,7 +51,7 @@ make down && make up
 | Make | 作用 |
 |---|---|
 | `help, init, check-env, config` | 帮助、创建缺失 env、验证配置与资源、输出 resolved JSON。 |
-| `build, rebuild, up` | 无选择器构建/启动现代线；rebuild 禁用缓存。切换项目时 up 可复用已验证镜像；显式 build 更新。 |
+| `build, rebuild, up` | 无选择器时构建/启动现代版本线；PHP=8.4 仅选择 php84。build 刷新基础镜像（--pull），rebuild 还禁用构建缓存。up 按需构建，不强制拉取基础镜像，切换项目时可复用已验证镜像。允许显式 build/rebuild PHP=8.2；8.1 仍固定。 |
 | `up-legacy PHP=8.2, up-legacy PHP=8.1` | 显式启动单一旧版本，使用相同选择器执行与诊断。 |
 | `restart, logs, shell` | 重启已有服务、查看日志至 Ctrl+C、打开 Bash。 |
 | `php, composer` | 通过 ARGS 在 /project 执行 PHP/Composer。 |
@@ -63,7 +63,7 @@ make down && make up
 单服务命令默认使用已运行 php85，不自动启动或回退。每实例/版本的 /home/project 卷含 .composer 和 .cache/composer；不遮盖 /opt 工具。ARGS 以空格/制表符分割，内部引号不分组。复杂参数应验证实例后按示例直接调用 Compose。
 
 ```bash
-make check-env && docker --context default compose --env-file .env -f docker-compose.yml exec php84 php -r 'echo PHP_VERSION, PHP_EOL;'
+make check-env && docker --context default compose --env-file .env -f compose.yaml exec php84 php -r 'echo PHP_VERSION, PHP_EOL;'
 ```
 
 ## PHP 配置和调试
@@ -87,7 +87,7 @@ bash scripts/ide-fixture.sh prepare
 CLI 入站会话设置 Settings → PHP → Servers：Name phpkit-cli、Host localhost、Port 80、Debugger Xdebug、Project → /project。仅路径映射记录，不启动 HTTP。监听 9003，第 8 行断点；从打印的 Toolkit 运行下面命令，确认断点/调用栈，继续输出 42 和退出 0。php83/php84 选定 make up，php82/php81 选 make up-legacy，在 exec 前加 --profile legacy。选择器、映射与 serverName 须一致。
 
 ```bash
-make check-env && docker --context default compose -f docker-compose.yml exec -T -e PHP_IDE_CONFIG=serverName=phpkit-cli -e XDEBUG_TRIGGER=1 php85 php /project/debug-target.php
+make check-env && docker --context default compose -f compose.yaml exec -T -e PHP_IDE_CONFIG=serverName=phpkit-cli -e XDEBUG_TRIGGER=1 php85 php /project/debug-target.php
 ```
 
 复用夹具时 make down 保留卷。删除夹具前关闭 IDE 项目，从原根目录执行输出的精确 cleanup ID。prepare 遇错尝试清理；cleanup 拒绝时保留夹具和错误。普通操作仅在外部空闲 helper 不在模型中、名称精确 <project>_phpstorm_helpers_PS-N.N.N、driver/scope local、无 options、Compose 标签一致、无实例标签及消费者（含停止）时保持不动。新夹具拒绝已有资源。夹具清理须挂载事件或匹配的私有 .phpstorm-proof-* 凭证，以及完整元数据（含创建时间）；不复制或伪造凭证。无历史时检查确切卷和消费者，无独立证据则保留。IDE 查找时名称不应仅靠大小写、连字符或下划线区分；保留现有实例路径与名称。

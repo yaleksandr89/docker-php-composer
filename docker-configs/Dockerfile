@@ -1,8 +1,15 @@
-# Официальный CLI amd64. Compose передаёт точный манифест выбранной линии.
-ARG BASE=php:8.5.13-cli-trixie@sha256:feab1da432e89e2de60c795400be1f4b00d6bc76f50c79c0692c186fa3cce0b1
+# Официальный CLI amd64. Compose передаёт выбранный minor или patch; PHP 8.1 закреплён по digest.
+ARG BASE=php:8.5-cli-trixie
 FROM ${BASE}
 ARG LINE
-RUN case "$LINE" in 8.1|8.2|8.3|8.4|8.5) test "$LINE" = "${PHP_VERSION%.*}";; *) echo "Blocked extension matrix for $LINE" >&2; exit 1;; esac
+ARG PHP_RELEASE
+# Сверяем нативный CLI, стабильный patch и выбранную версию до установки расширений.
+RUN case "$LINE" in 8.1|8.2|8.3|8.4|8.5) ;; *) echo "Blocked extension matrix for $LINE" >&2; exit 1;; esac \
+    && php -n -r 'if (PHP_SAPI !== "cli" || !preg_match("/^8\.[1-5]\.[0-9]+$/D", PHP_VERSION) || PHP_VERSION !== getenv("PHP_VERSION") || PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION !== $argv[1] || ($argv[2] !== $argv[1] && $argv[2] !== PHP_VERSION)) { fwrite(STDERR, "Unexpected PHP CLI version\n"); exit(1); } echo "Base PHP CLI ", PHP_VERSION, PHP_EOL;' "$LINE" "$PHP_RELEASE" \
+    && . /etc/os-release \
+    && case "$LINE:$ID:$VERSION_CODENAME" in 8.1:debian:bookworm|8.2:debian:trixie|8.3:debian:trixie|8.4:debian:trixie|8.5:debian:trixie) ;; *) echo "Unexpected PHP base distribution" >&2; exit 1;; esac
+# Метка хранит запрошенную версию, не выдавая moving-тег за фактический patch.
+LABEL local.php.release="$PHP_RELEASE"
 # Модули собираются заново под ABI этой версии PHP.
 COPY docker-configs/install-extensions.sh /opt/
 RUN bash /opt/install-extensions.sh

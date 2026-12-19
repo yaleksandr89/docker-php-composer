@@ -35,7 +35,9 @@ make versions PHP=8.4
 
 ## PhpStorm
 
-In Settings → PHP → CLI Interpreter, add Docker Compose with the same docker-compose.yml, service php85, binary php and Lifecycle: Connect to existing container (exec). Leave Environment variables empty and map the application root to /project. Start the selected service via Make first; direct IDE commands bypass Make guards.
+In Settings → PHP → CLI Interpreter, add Docker Compose with the same compose.yaml, service php85, binary php and Lifecycle: Connect to existing container (exec). Leave Environment variables empty and map the application root to /project. Start the selected service via Make first; direct IDE commands bypass Make guards.
+
+When updating an existing copy that used docker-compose.yml, select `compose.yaml` in the PhpStorm interpreters. Compose project/service/volume names and /project stay unchanged. Start the selected service via Make; an image without the PHP selection label is rebuilt as needed. Do not retain a second Compose file or delete the existing volumes.
 
 [Matrix, configuration and PhpStorm](../reference/runtime.md)
 

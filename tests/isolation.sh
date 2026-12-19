@@ -64,7 +64,11 @@ if [[ ${1-} == switch ]]; then
     mkdir "$second"
     timeout 1200 make up PHP=8.5
     make check-env
-    run bash -ec 'echo A > /project/first; echo retained > "$COMPOSER_CACHE_DIR/switch"'
+    run bash -ec '
+        echo A > /project/first
+        echo retained > "$HOME/switch"
+        echo retained > "$COMPOSER_CACHE_DIR/switch"
+    '
     [[ $(cat "$fixture/first") == A ]]
     identity() {
         docker_local image inspect -f '{{.Id}} {{index .Config.Labels "local.php.instance"}}' "$project-$service"
@@ -86,16 +90,51 @@ if [[ ${1-} == switch ]]; then
     identity >"$tmp/current"
     cmp "$tmp/before" "$tmp/current"
     collide
-    make up PHP=8.5 2>&1 | tee "$tmp/up"
+    timeout 1200 make up PHP=8.5 2>&1 | tee "$tmp/up"
     if grep -F 'Recreate (data will be lost)' "$tmp/up"; then exit 1; fi
     make check-env
     identity >"$tmp/current"
     cmp "$tmp/before" "$tmp/current"
-    run bash -ec 'test ! -e /project/first; test "$(cat "$COMPOSER_CACHE_DIR/switch")" = retained; echo B > /project/second'
+    run bash -ec '
+        test ! -e /project/first
+        test "$(cat "$HOME/switch")" = retained
+        test "$(cat "$COMPOSER_CACHE_DIR/switch")" = retained
+        echo B > /project/second
+    '
     [[ $(cat "$second/second") == B && ! -e "$fixture/second" && $(cat "$fixture/first") == A ]]
-    make down
-    sed -i "s|^HOST_PROJECT_PATH=.*|HOST_PROJECT_PATH=$fixture|" .env
     echo 'Switch A -> B OK, image, home and cache retained'
+    # Образ A всё ещё используется в B. Выбор точного patch исключает прежний reuse.
+    old_image=$(docker_local image inspect -f '{{.Id}}' "$project-$service")
+    patch=$(run php -r 'echo PHP_VERSION;')
+    [[ $patch =~ ^8\.5\.(0|[1-9][0-9]*)$ ]]
+    volume_before=$(docker_local volume inspect -f '{{.Name}} {{.CreatedAt}}' "${project}_home85")
+    printf 'PHP85_VERSION=%s\n' "$patch" >>.env
+    make down
+    timeout 1200 make up PHP=8.5
+    [[ $(run php -r 'echo PHP_VERSION;') == "$patch" ]]
+    [[ $(docker_local image inspect -f '{{index .Config.Labels "local.php.release"}}' "$project-$service") == "$patch" ]]
+    [[ $(docker_local image inspect -f '{{.Id}}' "$project-$service") != "$old_image" ]]
+    [[ $(docker_local volume inspect -f '{{.Name}} {{.CreatedAt}}' "${project}_home85") == "$volume_before" ]]
+    run bash -ec '
+        test "$(cat "$HOME/switch")" = retained
+        test "$(cat "$COMPOSER_CACHE_DIR/switch")" = retained
+        test "$(cat /project/second)" = B
+    '
+    make down
+    # Удаляем новый образ B только после полной проверки фикстуры и его метки.
+    DEFAULT_SELECTION=undefined bash scripts/toolkit.sh fixture-volumes >/dev/null
+    [[ $(docker_local image inspect -f '{{index .Config.Labels "local.php.instance"}}' "$project-$service") == "$project|$PWD|$second|$(id -u):$(id -g)" ]]
+    docker_local image rm "$project-$service:latest"
+    # Предыдущий образ A был запомнен по ID до сборки B. Не затрагиваем чужие теги/потребителей.
+    remaining=$(docker_local image ls -aq --no-trunc)
+    if grep -Fxq "$old_image" <<<"$remaining"; then
+        [[ $(docker_local image inspect -f '{{index .Config.Labels "local.php.instance"}}' "$old_image") == "$owner" ]]
+        [[ -z $(docker_local image inspect -f '{{range .RepoTags}}{{println .}}{{end}}' "$old_image") ]]
+        [[ -z $(docker_local container ls -aq --filter "ancestor=$old_image") ]]
+        docker_local image rm "$old_image"
+    fi
+    sed -i "s|^HOST_PROJECT_PATH=.*|HOST_PROJECT_PATH=$fixture|; /^PHP85_VERSION=/d" .env
+    echo 'Switch with exact PHP selection OK, home and cache retained'
     exit 0
 fi
 
@@ -125,7 +164,7 @@ debug_session
 
 # Подставляем только синтетические настройки другой уже работающей фикстуры.
 select_copy a
-COMPOSE_FILE="$tmp/b/docker-compose.yml" COMPOSE_ENV_FILES="$tmp/b/.env" \
+COMPOSE_FILE="$tmp/b/compose.yaml" COMPOSE_ENV_FILES="$tmp/b/.env" \
     COMPOSE_PROJECT_NAME="${prefix}_b" COMPOSE_STATUS_STDOUT=true \
     HOST_PROJECT_PATH="$tmp/b/project fixture" DOCKER_CONFIG="$tmp/nonexistent" \
     run bash -ec 'test "$(cat /project/a)" = a; test ! -e /project/b; echo checked > /project/override-probe'

@@ -35,7 +35,9 @@ make versions PHP=8.4
 
 ## PhpStorm
 
-在 Settings → PHP → CLI Interpreter 中添加 Docker Compose，选择同一个 docker-compose.yml、服务 php85、可执行文件 php，Lifecycle 选择 Connect to existing container (exec)。Environment variables 保持为空，将项目根目录映射到 /project。先通过 Make 启动服务；IDE 直接调用会绕过 Make 的保护。
+在 Settings → PHP → CLI Interpreter 中添加 Docker Compose，选择同一个 compose.yaml、服务 php85、可执行文件 php，Lifecycle 选择 Connect to existing container (exec)。Environment variables 保持为空，将项目根目录映射到 /project。先通过 Make 启动服务；IDE 直接调用会绕过 Make 的保护。
+
+更新此前使用 docker-compose.yml 的副本时，在 PhpStorm 解释器中选择 `compose.yaml`。Compose 项目、服务和卷名称及 /project 保持不变。通过 Make 启动所选服务；没有 PHP 选择标签的旧镜像按需重新构建。不要保留第二个 Compose 文件或删除现有卷。
 
 [版本矩阵、配置与 PhpStorm](../reference/runtime.md)
 

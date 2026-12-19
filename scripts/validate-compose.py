@@ -10,13 +10,14 @@ import time
 import subprocess
 import sys
 
-PROJECT, TARGET, HOST, PORT, ZONE, ACTION = sys.argv[1:]
+PROJECT, TARGET, HOST, PORT, ZONE, ACTION, *versions = sys.argv[1:]
 ROOT = os.getcwd()
 USER = f"{os.getuid()}:{os.getgid()}"
 LABEL = "local.php.instance"
 OWNER = f"{PROJECT}|{ROOT}|{TARGET}|{USER}"
 NETWORK = PROJECT + "_default"
 SERVICES = {f"php8{i}": f"8.{i}" for i in range(1, 6)}
+RELEASES = dict(zip(SERVICES, ("8.1.34", *versions), strict=True))
 PREFIX = "com.docker.compose."
 # validate() допускает только home-тома и bind проекта. down и clean идут без -v.
 RUNTIME_ACTIONS = {
@@ -41,7 +42,7 @@ def validate(model):
         volumes[home] = {"name": PROJECT + "_" + home, "labels": labels}
         spec = model["services"][service]
         require(spec.pop("command", None) is None and spec.pop("entrypoint", None) is None and spec.get("init") is True, service)
-        # Разрешаем только нужные возможности Compose. Версии задаёт сам YAML.
+        # Разрешаем только нужные возможности Compose и выбранный PHP из локального .env.
         fields = "platform user working_dir networks labels init environment extra_hosts volumes build profiles"
         require(spec.keys() <= set(fields.split()) and spec["user"] == USER and spec["labels"] == labels, service)
         require(spec["working_dir"] == "/project" and spec["networks"] == {"default": None}, service)
@@ -56,9 +57,18 @@ def validate(model):
         args = build["args"]
         require(set(build) == {"context", "dockerfile", "labels", "args"} and build["context"] == ROOT
                 and build["dockerfile"] == "docker-configs/Dockerfile" and build["labels"] == labels, service)
-        require(set(args) == {"LINE", "BASE", "HOST_UID", "HOST_GID"} and args["LINE"] == line
+        # Проверяем не просто формат тега, а его точное соответствие выбору из .env.
+        # Для EOL 8.1 разрешён лишь ранее проверенный неизменяемый манифест.
+        release = RELEASES[service]
+        require(re.fullmatch(re.escape(line) + r"(?:\.(0|[1-9][0-9]*))?", release), service)
+        expected_base = (
+            "php:8.1.34-cli-bookworm@sha256:f853aa5199f38d517c777e402458578b8d3c7dccf95d181538f7bcfa4cb3e4da"
+            if line == "8.1" else f"php:{release}-cli-trixie"
+        )
+        require(set(args) == {"LINE", "PHP_RELEASE", "BASE", "HOST_UID", "HOST_GID"} and args["LINE"] == line
+                and args["PHP_RELEASE"] == release
                 and f'{args["HOST_UID"]}:{args["HOST_GID"]}' == USER and spec["platform"] == "linux/amd64"
-                and re.fullmatch(r"php:" + re.escape(line) + r"\.\d+-cli-(bookworm|trixie)@sha256:[a-f0-9]{64}", args["BASE"]), service)
+                and args["BASE"] == expected_base, service)
     require(model["volumes"] == volumes, "volumes")
     require(model["networks"] == {"default": {"name": NETWORK, "labels": labels, "ipam": {}}}, "network")
 
@@ -147,7 +157,7 @@ def verify_helper(name, pending):
         files = attrs.get(PREFIX + "project.config_files", "")
         role = attrs.get(PREFIX + "service")
         require(attrs.get(PREFIX + "project") == PROJECT and attrs.get(PREFIX + "oneoff") == "True"
-                and files.startswith(ROOT + "/docker-compose.yml,") and "/tmp/docker_compose/docker-compose.override" in files, error)
+                and files.startswith(ROOT + "/compose.yaml,") and "/tmp/docker_compose/docker-compose.override" in files, error)
         if role == "phpstorm_helpers":
             require(attrs.get("image") == key.replace("helpers_", "helpers:"), error)
         else:
@@ -195,9 +205,12 @@ def resources():
     reuse = []
     volume_labels = {}
     for name in present["image"]:
-        recorded, user, platform, role = inspect("image", name, [".Config.User", ".Architecture", '(index .Config.Labels "com.docker.compose.service")'])
+        recorded, user, platform, role, release = inspect("image", name, [".Config.User", ".Architecture",
+            '(index .Config.Labels "com.docker.compose.service")', '(index .Config.Labels "local.php.release")'])
         require(user == "project" and platform == "amd64" and role == images[name], name)
-        if recorded != TARGET:
+        # Образ прежнего проекта можно использовать лишь для того же выбора PHP.
+        # Отсутствие новой метки у старого образа требует сборки, а не переименования меток.
+        if recorded != TARGET and release == RELEASES[role]:
             reuse.append(role)
         if ACTION == "fixture-volumes":
             users = inventory("container", "{{.Names}}", "-a", "--filter", "ancestor=" + name)
